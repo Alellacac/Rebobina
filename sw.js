@@ -1,8 +1,8 @@
 // Rebobina: funciona sin conexión una vez abierta. Sube el número al cambiar archivos.
-const CACHE = 'rebobina-v3';
+const CACHE = 'rebobina-v4';
 const CORE = [
   './', './index.html', './manifest.webmanifest',
-  './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
+  './fonts/archivo.woff2', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 ];
 
