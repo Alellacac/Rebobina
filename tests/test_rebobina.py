@@ -572,3 +572,12 @@ def test_sin_nada_del_servidor_original():
             for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
                 line = line.replace("github.com/Alellacac/rebobina", "")   # dónde vive este repositorio
                 assert not bad.search(line), f"{f.relative_to(ROOT)}:{n}: {line.strip()[:100]}"
+
+
+def test_various_artists_no_es_un_artista(wr):
+    m, c = wr
+    plays = [{"ts": f"2026-03-0{i + 1}T20:00Z", "ms": 200000, "track": f"T{i}", "artist": "Various Artists", "album": "Recopilatorio"}
+             for i in range(5)] + [{"ts": "2026-03-09T20:00Z", "ms": 200000, "track": "X", "artist": "Daft Punk", "album": "D"}]
+    c.post("/api/import", headers=H("ana"), json={"source": "spotify", "plays": plays})
+    w = c.get("/api/wrap?year=2026", headers=H("ana")).json()
+    assert [a["artist"] for a in w["top_artists"]] == ["Daft Punk"] and w["plays"] == 6

@@ -26,7 +26,7 @@ const ART = new Map();
 function art(kind, id) {
   if (!id) return Promise.resolve(null);
   const k = kind + id;
-  if (!ART.has(k)) ART.set(k, fetch(`/api/art/${kind}/${id}`, { credentials: "same-origin" }).then(async (r) => {
+  if (!ART.has(k)) ART.set(k, fetch(`api/art/${kind}/${id}`, { credentials: "same-origin" }).then(async (r) => {
     if (!r.ok) return null;
     const src = r.headers.get("X-Art-Source"), img = new Image();
     img.src = URL.createObjectURL(await r.blob());
@@ -41,7 +41,8 @@ function build(w, year, who) {
   const S = [], add = (k, pal, artSpec, els) => S.push({ k, ...pal, art: artSpec, els });
   const yl = year === "all" ? "Desde siempre" : year;
   const a1 = w.top_artists[0], t1 = w.top_tracks[0], al = w.top_albums[0];
-  add("intro", P.blue, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Tu música" : yl, count: false },
+  const cov = (list, kind, fb) => (list?.length > 2 ? { collage: list.slice(0, 6).map((it) => [kind, it.id]), fallback: fb } : fb);
+  add("intro", P.blue, cov(w.top_tracks, "t", "rings"), [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Tu música" : yl, count: false },
     { t: "line", text: "Esto es lo que has escuchado en Jellyfin, Spotify y sin conexión. Todo junto." }]);
   add("minutos", P.lime, "eq", [{ t: "kicker", text: "Has escuchado" }, { t: "big", text: w.minutes, count: true }, { t: "hero", text: "minutos" },
     { t: "line", text: w.minutes >= 1440 ? `Son ${nf((w.minutes / 1440).toFixed(1))} días enteros de música.` : `Son ${pl(Math.round(w.minutes / 60), "hora", "horas")} de música.` }]);
@@ -57,7 +58,7 @@ function build(w, year, who) {
     { t: "list", items: w.top_tracks.slice(0, 5).map((t) => ({ name: t.track, sub: t.artist, kind: "t", id: t.id })) }]);
   if (al) add("album", P.sand, { kind: "t", id: al.id, fallback: "vinyl" }, [{ t: "kicker", text: "El álbum que más sonó" },
     { t: "hero", text: al.album }, { t: "line", text: `${al.artist} · ${pl(al.plays, "escucha", "escuchas")}` }]);
-  if (w.genres?.length) add("generos", P.mint, "burst", [{ t: "kicker", text: "Tu género" }, { t: "hero", text: w.genres[0].genre },
+  if (w.genres?.length) add("generos", P.mint, cov(w.top_artists, "a", "burst"), [{ t: "kicker", text: "Tu género" }, { t: "hero", text: w.genres[0].genre },
     { t: "chips", items: w.genres.slice(1, 6).map((g) => g.genre) }]);
   if (w.decades?.length > 1) {
     const top = w.decades.reduce((a, b) => (b.minutes > a.minutes ? b : a));
@@ -79,7 +80,7 @@ function build(w, year, who) {
       ...(w.streak?.days > 2 ? [{ t: "line", text: `Tu racha: ${pl(w.streak.days, "día", "días")} seguidos con música.` }] : []),
       ...(w.repeat ? [{ t: "line", text: `Un día pusiste «${w.repeat.track}» ${w.repeat.plays} veces.`, o: 0.8 }] : [])]);
   }
-  if (w.discoveries?.artists) add("descubrimientos", P.lime, "dots", [{ t: "kicker", text: "Este año descubriste" }, { t: "big", text: w.discoveries.artists, count: true },
+  if (w.discoveries?.artists) add("descubrimientos", P.lime, w.discoveries.top_new_artist?.id ? { kind: "a", id: w.discoveries.top_new_artist.id, round: true, fallback: "dots" } : "dots", [{ t: "kicker", text: "Este año descubriste" }, { t: "big", text: w.discoveries.artists, count: true },
     { t: "hero", text: w.discoveries.artists === 1 ? "artista nuevo" : "artistas nuevos" },
     ...(w.discoveries.top_new_artist ? [{ t: "line", text: `El que más te enganchó: ${w.discoveries.top_new_artist.artist}` }] : [])]);
   const stot = Object.values(w.sources).reduce((a, b) => a + b, 0) || 1, srcs = Object.fromEntries(Object.entries(w.sources).filter(([, v]) => v / stot >= 0.01));
@@ -91,6 +92,9 @@ function build(w, year, who) {
 // ---- dibujo ----
 const font = (x, wt, s, wide) => { x.font = `${wt} ${s}px ${F}`; try { x.fontStretch = wide ? "expanded" : "normal"; } catch { /* Safari antiguo */ } };
 function fit(x, t, max) { t = String(t); if (x.measureText(t).width <= max) return t; while (t.length > 1 && x.measureText(t + "…").width > max) t = t.slice(0, -1); return t.trim() + "…"; }
+// Encoge la letra hasta que quepa; solo pone «…» si ni con la mínima cabe. Las cifras nunca se cortan (mínima muy baja).
+function shrink(x, t, max, wt, size, min, wide) { t = String(t); let s = size; for (; s > min; s -= 2) { font(x, wt, s, wide); if (x.measureText(t).width <= max) return [t, s]; } font(x, wt, min, wide); return [fit(x, t, max), min]; }
+const num = (x, t, max, wt, size, wide) => shrink(x, t, max, wt, size, 12, wide);
 function wrap(x, t, max, lines) {
   const w = String(t).split(/\s+/), out = []; let line = "";
   for (let i = 0; i < w.length; i++) {
@@ -117,11 +121,21 @@ function pic(x, a, cx, cy, r, round) {
 }
 function credit(x, s, a, xx, yy) { if (a?.src !== "sp") return; font(x, 700, 28); x.fillStyle = s.fg; x.globalAlpha = 0.7; x.fillText("Imagen: Spotify", xx, yy); x.globalAlpha = 1; }
 
-function drawArt(x, s, r, a, clock) {
+function drawArt(x, s, r, a, clock, imgs = {}) {
   const spec = s.art; if (!spec || r.h < 240) return;
   const { bg, fg, ac, a2 } = s, cx = W / 2, cy = r.y + r.h / 2, R = Math.min(r.h / 2, W / 2 - 40), rot = clock * 0.35;
   x.save(); x.beginPath(); x.rect(0, r.y, W, r.h); x.clip();
-  let kind = typeof spec === "string" ? spec : spec.emoji ? "emoji" : a ? "img" : spec.fallback;
+  const col = spec.collage?.map(([k, id]) => imgs[k + id]).filter(Boolean) || [];
+  let kind = typeof spec === "string" ? spec : spec.emoji ? "emoji" : a ? "img" : col.length > 2 ? "collage" : spec.fallback;
+  if (kind === "collage") {
+    // Rejilla de carátulas sin nada encima (las de Spotify no se tapan); la estrella va detrás
+    const n = col.length >= 6 ? 6 : col.length >= 4 ? 4 : 3, cols = n === 4 ? 2 : 3, rows = Math.ceil(n / cols), gap = 24;
+    const sz = Math.min((MW - gap * (cols - 1)) / cols, (r.h - 60 - gap * (rows - 1)) / rows), gw = cols * sz + (cols - 1) * gap, gh = rows * sz + (rows - 1) * gap;
+    const x0 = (W - gw) / 2, y0 = cy - gh / 2;
+    x.fillStyle = a2; star(x, cx, cy, Math.max(gw, gh) * 0.62, 14, 0.78, rot); x.fill();
+    col.slice(0, n).forEach((im, i) => pic(x, im, x0 + (i % cols) * (sz + gap) + sz / 2, y0 + Math.floor(i / cols) * (sz + gap) + sz / 2, sz / 2, false));
+    x.restore(); if (col.some((im) => im.src === "sp")) credit(x, s, { src: "sp" }, x0, Math.min(y0 + gh + 44, r.y + r.h - 6)); return;
+  }
   if (kind === "img") {
     const rr = Math.min(R * 0.9, 340);
     x.fillStyle = a2; star(x, cx + rr * 0.55, cy + rr * 0.15, rr * 0.95, 12, 0.7, rot); x.fill();
@@ -175,7 +189,7 @@ function draw(x, s, t, clock, imgs) {
       block(fs * 0.78, (y, k) => { font(x, 900, fs, 1); x.fillText(e.count ? nf(Math.round(e.text * ease(k * 1.4))) : txt, M - fs * 0.04, y + fs * 0.76); }, 28);
     } else if (e.t === "hero") { const { s: fs, L } = hero(x, e.text, MW); block(L.length * fs, (y) => { font(x, 900, fs, 1); L.forEach((l, i) => x.fillText(l, M, y + fs * 0.8 + i * fs)); }, 34); }
     else if (e.t === "line") { font(x, 600, 46); const L = wrap(x, e.text, MW, 3); block(L.length * 58, (y) => { font(x, 600, 46); x.globalAlpha *= e.o || 1; L.forEach((l, i) => x.fillText(l, M, y + 44 + i * 58)); }, 16); }
-    else if (e.t === "pill") { font(x, 800, 42); const tw = Math.min(MW, x.measureText(e.text).width + 70); block(84, (y) => { x.beginPath(); x.roundRect(M, y + 6, tw, 76, 38); x.fill(); font(x, 800, 42); x.fillStyle = s.bg; x.fillText(fit(x, e.text, tw - 70), M + 35, y + 58); }, 20); }
+    else if (e.t === "pill") { font(x, 800, 42); const tw = Math.min(MW, x.measureText(e.text).width + 70); block(84, (y) => { x.beginPath(); x.roundRect(M, y + 6, tw, 76, 38); x.fill(); font(x, 800, 42); x.fillStyle = s.bg; const [pt] = shrink(x, e.text, tw - 70, 800, 42, 30); x.fillText(pt, M + 35, y + 58); }, 20); }
     else if (e.t === "chips") {
       font(x, 800, 40); const rows = [[]]; let wx = 0;
       for (const c of e.items) { const cw = Math.min(MW, x.measureText(c).width + 64); if (wx + cw > MW && rows.at(-1).length) { rows.push([]); wx = 0; } rows.at(-1).push([c, wx, cw]); wx += cw + 16; }
@@ -189,7 +203,7 @@ function draw(x, s, t, clock, imgs) {
         font(x, 900, 80, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), M, yy + 110);
         const im = imgs[it.kind + it.id], tx = M + 110 + (im ? 190 : 0), tw = W - M - tx;
         if (im) { pic(x, im, M + 110 + 80, yy + 84, 80, it.round); }
-        x.fillStyle = s.fg; font(x, 800, 58); x.fillText(fit(x, it.name, tw), tx, yy + 82);
+        x.fillStyle = s.fg; const [nm] = shrink(x, it.name, tw, 800, 58, 38); x.fillText(nm, tx, yy + 82);
         font(x, 500, 40); x.globalAlpha *= 0.75; x.fillText(fit(x, it.sub, tw), tx, yy + 136); x.restore();
       }), 10);
     } else if (e.t === "bars") {
@@ -212,18 +226,31 @@ function draw(x, s, t, clock, imgs) {
         x.fillStyle = s.fg; x.globalAlpha = 0.8; font(x, 600, 40); x.fillText(`${nf(v)} minutos`, M, yy + 320); x.globalAlpha = 1;
       }));
     } else if (e.t === "summary") {
-      const w = e.w, a1 = w.top_artists[0], im = a1 && imgs["a" + a1.id];
-      block(1420, (y) => {
+      // Fila de fotos de tus 5 artistas, los minutos a todo el ancho (encogen, nunca se cortan) y las listas con miniatura
+      const w = e.w, faces = w.top_artists.slice(0, 5).map((a) => imgs["a" + a.id]).filter(Boolean), off = faces.length ? 190 : 0, sp = Object.values(imgs).some((im) => im.src === "sp");
+      block(off + 1110, (y) => {
         const lab = (t, xx, yy) => { x.globalAlpha = 0.65; x.fillStyle = s.fg; font(x, 800, 32); x.fillText(t.toUpperCase(), xx, yy); x.globalAlpha = 1; };
-        let tx = M; if (im) { pic(x, im, M + 150, y + 150, 150, true); tx = M + 350; }
-        lab(`Minutos · ${e.year}`, tx, y + 110); x.fillStyle = s.fg; font(x, 900, 150, 1); x.fillText(fit(x, nf(w.minutes), W - M - tx), tx - 6, y + 250);
-        x.globalAlpha = 0.25; x.fillRect(M, y + 330, MW, 4); x.globalAlpha = 1;
-        const col = (t, list, xx) => { lab(t, xx, y + 420); list.slice(0, 5).forEach((it, i) => { font(x, 900, 46, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), xx, y + 500 + i * 76); x.fillStyle = s.fg; font(x, 700, 44); x.fillText(fit(x, it, MW / 2 - 90), xx + 52, y + 500 + i * 76); }); };
-        col("Top artistas", w.top_artists.map((a) => a.artist), M); col("Top canciones", w.top_tracks.map((t) => t.track), M + MW / 2 + 20);
-        x.globalAlpha = 0.25; x.fillRect(M, y + 900, MW, 4); x.globalAlpha = 1;
-        const cells = [["Tipo de oyente", w.listener?.type || "—"], ["Escuchas", nf(w.plays)], ["Género top", w.genres?.[0]?.genre || "—"], ["Días con música", nf(w.days_count)]];
-        cells.forEach(([l, v], i) => { const xx = M + (i % 2) * (MW / 2 + 20), yy = y + 990 + Math.floor(i / 2) * 200; lab(l, xx, yy); font(x, 900, 62, 1); x.fillStyle = s.fg; x.fillText(fit(x, v, MW / 2 - 30), xx, yy + 78); });
-        if (im) credit(x, s, im, M, y + 345);
+        const d = Math.min(160, (MW - 4 * 25) / 5);
+        faces.forEach((im, i) => pic(x, im, M + d / 2 + i * (d + 25), y + d / 2, d / 2, true));
+        const Y = y + off; lab(`Minutos · ${e.year}`, M, Y + 30);
+        x.fillStyle = s.fg; const [mt, ms] = num(x, nf(w.minutes), MW, 900, 170, 1); x.fillText(mt, M - ms * 0.03, Y + 180);
+        x.globalAlpha = 0.25; x.fillRect(M, Y + 230, MW, 4); x.globalAlpha = 1;
+        const cw = MW / 2 - 20, col2 = (t, list, xx, kind, round) => { lab(t, xx, Y + 310); list.slice(0, 5).forEach((it, i) => {
+          const yy = Y + 385 + i * 72, im = imgs[kind + it.id], tx = xx + 44 + (im ? 70 : 0);
+          font(x, 900, 44, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), xx, yy);
+          if (im) pic(x, im, xx + 44 + 27, yy - 15, 27, round);
+          x.fillStyle = s.fg; const [nm] = shrink(x, it.name, xx + cw - tx, 700, 42, 28); x.fillText(nm, tx, yy);
+        }); };
+        col2("Top artistas", w.top_artists.map((a) => ({ name: a.artist, id: a.id })), M, "a", true);
+        col2("Top canciones", w.top_tracks.map((t) => ({ name: t.track, id: t.id })), M + MW / 2 + 20, "t", false);
+        x.globalAlpha = 0.25; x.fillRect(M, Y + 740, MW, 4); x.globalAlpha = 1;
+        const cells = [["Tipo de oyente", w.listener?.type || "—", 0], ["Escuchas", nf(w.plays), 1], ["Género top", w.genres?.[0]?.genre || "—", 0], ["Días con música", nf(w.days_count), 1]];
+        cells.forEach(([l, v, isNum], i) => {
+          const xx = M + (i % 2) * (MW / 2 + 20), yy = Y + 820 + Math.floor(i / 2) * 180; lab(l, xx, yy); x.fillStyle = s.fg;
+          if (isNum) { const [vt] = num(x, v, cw, 900, 62, 1); x.fillText(vt, xx, yy + 76); return; }
+          const [, fs] = shrink(x, v, cw, 900, 62, 46, 1), L = wrap(x, v, cw, 2); L.forEach((l, j) => x.fillText(l, xx, yy + 20 + fs * 0.9 + j * fs * 1.05));
+        });
+        if (sp) credit(x, s, { src: "sp" }, M, Y + 1100);
       });
     }
   }
@@ -231,7 +258,7 @@ function draw(x, s, t, clock, imgs) {
   const top = 250, bottom = H - 210, center = s.k === "resumen" || !s.art, y0 = center ? top + Math.max(0, bottom - top - h) / 2 : Math.max(top, bottom - h);
   if (!center) {
     const spec = s.art, a = spec && spec.kind ? imgs[spec.kind + spec.id] : null, k = ease(t * 1.3);
-    x.save(); x.globalAlpha = k; x.translate(0, (1 - k) * -60); drawArt(x, s, { y: top - 40, h: y0 - top - 20 }, a, clock); x.restore();
+    x.save(); x.globalAlpha = k; x.translate(0, (1 - k) * -60); drawArt(x, s, { y: top - 40, h: y0 - top - 20 }, a, clock, imgs); x.restore();
   }
   ops.forEach(([o, fn], i) => {
     const k = ease(t * 1.8 - i * 0.14); if (k <= 0) return;
@@ -252,7 +279,11 @@ async function preload(slides) {
   const wanted = [];
   for (const s of slides) {
     if (s.art?.kind) wanted.push([s.art.kind, s.art.id]);
-    for (const e of s.els) { if (e.t === "list") e.items.forEach((it) => wanted.push([it.kind, it.id])); if (e.t === "summary" && e.w.top_artists[0]) wanted.push(["a", e.w.top_artists[0].id]); }
+    if (s.art?.collage) wanted.push(...s.art.collage);
+    for (const e of s.els) {
+      if (e.t === "list") e.items.forEach((it) => wanted.push([it.kind, it.id]));
+      if (e.t === "summary") { e.w.top_artists.slice(0, 5).forEach((a) => wanted.push(["a", a.id])); e.w.top_tracks.slice(0, 5).forEach((t) => wanted.push(["t", t.id])); }
+    }
   }
   await Promise.all(wanted.map(async ([k, id]) => { const a = await art(k, id); if (a) V.imgs[k + id] = a; }));
 }

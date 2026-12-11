@@ -599,7 +599,7 @@ def summary(name: str, year: str | int, source: str = "all", top: int = 10) -> d
         if key not in tid_of or (r["jf"], r["sp"], -len(r["track"])) > (*tid_of[key][1:], -len(shown[key][0])):
             tid_of[key] = best             # la versión con carátula (mejor de Jellyfin); si empatan, el nombre más limpio
             shown[key] = (r["track"], r["artist"])
-        if r["artist"]:
+        if r["artist"] and ak[1] not in _VARIOUS:    # «Various Artists» es un recopilatorio, no un artista
             artists[ak] += n
             artists_ms[ak] += ms
             if ak not in shown or norm(r["artist"]) == ak[1] and norm(shown[ak][0]) != ak[1]:
