@@ -467,10 +467,11 @@ const loadUsers = run(async () => {
   $("usersHelp").textContent = r.mode === "trusted" ? "Las cuentas y las contraseñas las lleva tu servidor. Aquí solo eliges quién más es admin (los admins de tu servidor ya lo son)."
     : "Cada persona entra con su usuario y su contraseña. Los admins ven esta pestaña y los resúmenes de los demás.";
   $("userForm").classList.toggle("hidden", r.mode === "trusted");
-  $("usersList").innerHTML = r.users.map((u) => `<div class="urow"><div><b>${esc(u.name)}</b>${u.admin ? " · admin" : ""}
+  $("usersList").innerHTML = r.users.map((u) => { const viaServer = r.mode === "trusted" && u.name === me.user && me.admin && !u.admin;
+    return `<div class="urow"><div><b>${esc(u.name)}</b>${u.admin ? " · admin" : viaServer ? " · admin (por tu servidor)" : ""}
     <span class="sub">${nf(u.plays)} escuchas${u.jellyfin ? ` · Jellyfin: ${esc(u.jellyfin)}` : ""}${r.mode === "local" && !u.has_pw ? " · sin contraseña (no puede entrar)" : ""}</span></div>
-    <button class="btn small" data-adm="${esc(u.name)}" data-v="${u.admin ? 0 : 1}">${u.admin ? "Quitar admin" : "Hacer admin"}</button>
-    ${u.name === me.user ? "<span></span>" : `<button class="btn small danger" data-deluser="${esc(u.name)}">Borrar</button>`}</div>`).join("");
+    ${viaServer ? "<span></span>" : `<button class="btn small" data-adm="${esc(u.name)}" data-v="${u.admin ? 0 : 1}">${u.admin ? "Quitar admin" : "Hacer admin"}</button>`}
+    ${u.name === me.user ? "<span></span>" : `<button class="btn small danger" data-deluser="${esc(u.name)}">Borrar</button>`}</div>`; }).join("");
 });
 $("usersList").addEventListener("click", run(async (e) => {
   const adm = e.target.closest("[data-adm]"), del = e.target.closest("[data-deluser]");
