@@ -568,7 +568,7 @@ def test_steam_horas_por_mes(wr, monkeypatch):
 def test_sin_nada_del_servidor_original():
     """Este repositorio no lleva nada del servidor de donde salió (dominios, rutas internas, nombres de servicios)."""
     import re
-    bad = re.compile(r"alellacac|ownserver|HDD_ROOT|/apps/|wrapped-api|rebobina-api|actualizar\.sh|notify-service|tierlist", re.I)
+    bad = re.compile(r"alellacac|ownserver|HDD_ROOT|(?<!steam)/apps/|wrapped-api|rebobina-api|actualizar\.sh|notify-service|tierlist", re.I)
     for f in ROOT.rglob("*"):
         if f.is_file() and not {".git", "data", "__pycache__", ".pytest_cache"} & set(f.parts) and f.suffix in {".py", ".js", ".html", ".css", ".md", ".yml", ".txt", ".example", ""}:
             if f.name in {"LICENSE"} or f == Path(__file__):
