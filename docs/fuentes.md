@@ -184,12 +184,20 @@ Se sube un archivo; Rebobina lo lee aquí y guarda solo las noches (inicio, fin,
 solapa más de la mitad con otra ya guardada es la misma: se queda la que trae fases. Lo que dura menos de 3 horas y
 empieza entre las 9 y las 20 h cuenta como siesta. La noche es del día en que te despiertas.
 
-- **Mi Fitness (Xiaomi)**: account.xiaomi.com › Privacidad › Gestionar tus datos › Mi Fitness › Descargar. Se leen
-  los CSV con columnas `Key` y `Value`: las filas cuya `Key` contiene `sleep` llevan un JSON del que se toman inicio
-  (`bedtime`, `start_time`…), fin (`wake_up_time`, `end_time`…), fases (claves con `deep`, `light`, `rem`, `awake`) y
-  puntuación (`sleep_score`). Las fases pueden venir en segundos o minutos: se nota porque en segundos suman mucho más
-  que la noche. **Sin probar con una exportación real**: los nombres salen de exportaciones parecidas; si tu archivo
-  trae otros, se añaden.
+- **Mi Fitness (Xiaomi)** (revisado el 12-12-2026 con la documentación de dos proyectos que la leen,
+  xiaomi-health-exporter y open-health-sync): account.xiaomi.com › Privacidad › Gestionar tus datos › Mi Fitness ›
+  Descargar una copia. Xiaomi manda un correo con un enlace (dura 7 días; puede tardar hasta 15 días laborables) y una
+  contraseña; el enlace da un ZIP cifrado con AES (Windows no lo abre solo). Se sube tal cual con la contraseña.
+  Dentro van CSV `<fecha>_<cuenta>_MiFitness_<tabla>.csv` con columnas `Key`, `Time` y `Value` (JSON); algunas
+  copias meten cada línea entre comillas. Se usan:
+  - `sleep`, `watch_night_sleep`, `watch_daytime_sleep`: `bedtime`, `wake_up_time`, `sleep_score` y las fases, ya
+    sumadas o en `items` (`start_time`, `end_time`, `state`: 2 profundo, 3 ligero, 4 REM, 5 despierto). El informe
+    del día las lleva en `segment_details`.
+  - `steps`: una fila por minuto con `steps` y `distance` (m); se suman por día. El archivo `aggregated` repite los
+    totales y por eso de él solo se toma el sueño.
+  - `resting_heart_rate`: `bpm` por día.
+  La copia solo trae lo que Mi Fitness ya ha subido a la nube. **Probado con copias de prueba con esa forma; aún no
+  con una real.**
 - **Health Connect (Android)**: la copia exportada (ZIP con una base de datos SQLite). Se busca una tabla con
   `sleep_session` en el nombre y columnas `start_time` y `end_time`, y otra con `sleep_stage` para las fases (tipos
   de Health Connect: 4 ligero, 5 profundo, 6 REM, 1/3/7 despierto). **Sin probar con una copia real.**

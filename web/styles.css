@@ -262,3 +262,15 @@ code{ font-family:ui-monospace,Menlo,monospace; font-size:12.5px; background:rgb
   .tab{ flex:1 0 64px; }
 }
 #tab-sueno .grid2 > .card,#tab-taller .grid2 > .card,#tab-servidor .grid2 > .card{ margin-top:0; }
+
+/* Cada pestaña tiñe el fondo con su color (luz suave arriba a la derecha y abajo a la izquierda) */
+body{ --zone:#4100f5; }
+body[data-zone=juegos]{ --zone:#ffc864; } body[data-zone=sueno]{ --zone:#b49bff; } body[data-zone=taller]{ --zone:#ff6437; }
+body[data-zone=servidor]{ --zone:#9cf0e1; } body[data-zone=fuentes],body[data-zone=recent]{ --zone:#1ed760; } body[data-zone=admin]{ --zone:#f573a0; }
+body::before{ content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
+  background:radial-gradient(70vmax 45vmax at 90% -12%, color-mix(in srgb, var(--zone) 30%, transparent), transparent 70%),
+             radial-gradient(55vmax 40vmax at -10% 112%, color-mix(in srgb, var(--zone) 20%, transparent), transparent 70%); }
+.cover-steps{ background:#3a2a05; min-height:auto; } .cover-steps::after{ display:none; } .cover-steps .cover-big b{ color:var(--sand); }
+#stepsBody{ margin-top:16px; } #pTiles{ margin:16px 0; } #tab-sueno #stepsBody .card + .card{ margin-top:16px; }
+#steamCard{ margin-top:16px; }
+.pwzip{ display:grid; gap:4px; margin:10px 0; font-size:13.5px; color:var(--muted); max-width:360px; }

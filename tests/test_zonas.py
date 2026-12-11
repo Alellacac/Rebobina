@@ -134,3 +134,42 @@ def test_servidor_medias_y_quien_gasta(wr, monkeypatch):
     assert s["processes"][0]["name"] == "java" and s["processes"][1] == {"name": "php-fpm", "avg": 2**30, "max": 2**30}
     assert [x["name"] for x in s["containers"]] == ["minecraft-server"]
     assert s["disks"] == [{"label": "HDD", "used": 100, "total": 1000, "change": 0}]
+
+
+def test_copia_real_de_mi_fitness_cifrada(wr):
+    """Como la manda Xiaomi: ZIP con AES y contraseña, CSV con Key/Time/Value (algunas líneas entre comillas enteras),
+    la noche con sus tramos (state 2 profundo, 3 ligero, 4 REM, 5 despierto), pasos minuto a minuto y el resumen diario
+    (que repite la noche y los pasos y no debe contar doble)."""
+    import pyzipper
+    m, c = wr
+    a, b = ts("2099-09-01T23:30"), ts("2099-09-02T07:30")
+    items = [{"start_time": a, "end_time": a + 3600, "state": 2}, {"start_time": a + 3600, "end_time": b - 3600, "state": 3},
+             {"start_time": b - 3600, "end_time": b - 600, "state": 4}, {"start_time": b - 600, "end_time": b, "state": 5}]
+    night = {"bedtime": a, "wake_up_time": b, "items": items, "sleep_score": 77, "timezone": 4}
+    q = lambda d: json.dumps(d).replace('"', '""')  # noqa: E731
+    lines = ["Uid,Sid,Key,Time,Value,UpdateTime", f'1,9,watch_night_sleep,{a},"{q(night)}",0',
+             f'1,9,steps,{a - 7200},"{q({"time": a - 7200, "steps": 1200, "distance": 900})}",0',
+             f'1,9,steps,{a - 3600},"{q({"time": a - 3600, "steps": 800, "distance": 600})}",0',
+             f'1,9,heart_rate,{a},"{q({"time": a, "bpm": 60})}",0',
+             f'1,9,resting_heart_rate,{b},"{q({"date_time": b, "bpm": 54})}",0']
+    lines[2] = '"' + lines[2].replace('"', '""') + '"'           # una línea entera entre comillas, como en algunas copias
+    agg = "Uid,Sid,Tag,Key,Time,Value,UpdateTime\n" + \
+        f'1,9,daily_report,sleep,{a},"{q({"segment_details": [night], "total_duration": 480})}",0\n' + \
+        f'1,9,daily_report,steps,{a},"{q({"steps": 2000})}",0\n'
+    z = io.BytesIO()
+    with pyzipper.AESZipFile(z, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as f:
+        f.setpassword(b"Clave123")
+        f.writestr("20991211_123_MiFitness_hlth_center_fitness_data.csv", "\n".join(lines) + "\n")
+        f.writestr("20991211_123_MiFitness_hlth_center_aggregated_fitness_data.csv", agg)
+        f.writestr("20991211_123_MiFitness_hlth_center_sport_record.csv", "x")
+    raw = z.getvalue()
+    assert "contraseña" in up(c, raw, "copia.zip").json()["detail"]
+    bad = c.post("/api/sleep/import", headers={**H("ana"), "X-File-Name": "copia.zip", "X-Zip-Password": "otra"}, content=raw)
+    assert bad.status_code == 400 and "no es esa" in bad.json()["detail"]
+    r = c.post("/api/sleep/import", headers={**H("ana"), "X-File-Name": "copia.zip", "X-Zip-Password": "Clave123"}, content=raw).json()
+    assert r["added"] == 1 and r["step_days"] == 1 and r["rhr_days"] == 1, r
+    s = c.get("/api/sleep?year=2099", headers=H("ana")).json()
+    assert s["nights"] == 1 and s["avg_min"] == 480 and s["score"] == 77 and s["bedtime"] == "23:30"
+    assert s["stages"] == {"deep": 12, "light": 75, "rem": 10, "awake": 2}
+    assert s["steps"]["total"] == 2000 and s["steps"]["km"] == 2 and s["steps"]["rhr"] == 54, "el resumen diario no cuenta doble"
+    assert c.get("/api/sleep?year=2099", headers=H("pepe")).json()["steps"] is None

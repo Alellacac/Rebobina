@@ -111,21 +111,35 @@ const ZB = {
     return S;
   },
   sleep(s, year, who) {
-    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year;
-    add("intro", P.lilac, "dots", [{ t: "kicker", text: `Buenas noches, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Sueño" : yl }, { t: "line", text: `${nf(s.nights)} noches apuntadas por tu reloj.` }]);
-    add("media", P.navy, "rings", [{ t: "kicker", text: "Cada noche duermes" }, { t: "big", text: hm(s.avg_min) }, { t: "line", text: `En total, ${nf(Math.round(s.total_min / 60))} horas durmiendo.` }]);
-    add("horario", P.blue, "burst", [{ t: "kicker", text: "Te acuestas hacia las" }, { t: "big", text: s.bedtime }, { t: "line", text: `y te levantas a las ${s.wake}.` },
-      { t: "line", text: s.bed_spread <= 45 ? "Eres muy regular: casi siempre a la misma hora." : `Tu hora de acostarte cambia ± ${hm(s.bed_spread)}.`, o: 0.85 }]);
-    add("buenas", P.lime, "eq", [{ t: "kicker", text: "Noches de 7 horas o más" }, { t: "big", text: `${s.good_pct} %` }, { t: "line", text: `Tu mejor racha: ${s.best_streak} noches seguidas.` }]);
-    if (s.stages) add("fases", P.pink, null, [{ t: "kicker", text: "Cómo duermes" }, { t: "hero", text: `${s.stages.deep} % profundo` },
-      { t: "bars", values: [s.stages.deep, s.stages.light, s.stages.rem, s.stages.awake], labels: ["Profundo", "Ligero", "REM", "Despierto"], hi: 0 }]);
-    if (s.months && Math.max(...s.months) > 0) { const mx = Math.max(...s.months);
-      add("mes", P.mint, null, [{ t: "kicker", text: "El mes que mejor dormiste" }, { t: "hero", text: MESES[s.months.indexOf(mx)] }, { t: "line", text: `${hm(mx)} de media` },
-        { t: "bars", values: s.months, labels: MES1, hi: s.months.indexOf(mx) }]); }
-    if (s.weekend_diff !== null && Math.abs(s.weekend_diff) >= 10) add("finde", P.orange, "number1", [{ t: "kicker", text: "El fin de semana" },
-      { t: "hero", text: `${s.weekend_diff > 0 ? "+" : "−"}${hm(Math.abs(s.weekend_diff))}` }, { t: "line", text: s.weekend_diff > 0 ? "duermes más que entre semana." : "duermes menos que entre semana." }]);
-    add("resumen", P.ink, null, [{ t: "kicker", text: `Sueño · ${yl}` }, { t: "big", text: hm(s.avg_min) }, { t: "cells", items: [["Noches", nf(s.nights), 1], ["De 7 h o más", `${s.good_pct} %`, 1],
-      ["Te acuestas", s.bedtime, 1], ["Te levantas", s.wake, 1], ["Noche más larga", hm(s.longest.min), 1], ["Mejor racha", `${s.best_streak} noches`, 1]] }]);
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, p = s.steps;
+    add("intro", P.lilac, "dots", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Salud" : yl },
+      { t: "line", text: [s.nights && `${nf(s.nights)} noches`, p?.days && `${nf(p.days)} días de pasos`].filter(Boolean).join(" y ") + " apuntados por tu reloj." }]);
+    if (s.nights) {
+      add("media", P.navy, "rings", [{ t: "kicker", text: "Cada noche duermes" }, { t: "big", text: hm(s.avg_min) }, { t: "line", text: `En total, ${nf(Math.round(s.total_min / 60))} horas durmiendo.` }]);
+      add("horario", P.blue, "burst", [{ t: "kicker", text: "Te acuestas hacia las" }, { t: "big", text: s.bedtime }, { t: "line", text: `y te levantas a las ${s.wake}.` },
+        { t: "line", text: s.bed_spread <= 45 ? "Eres muy regular: casi siempre a la misma hora." : `Tu hora de acostarte cambia ± ${hm(s.bed_spread)}.`, o: 0.85 }]);
+      add("buenas", P.lime, "eq", [{ t: "kicker", text: "Noches de 7 horas o más" }, { t: "big", text: `${s.good_pct} %` }, { t: "line", text: `Tu mejor racha: ${s.best_streak} noches seguidas.` }]);
+      if (s.stages) add("fases", P.pink, null, [{ t: "kicker", text: "Cómo duermes" }, { t: "hero", text: `${s.stages.deep} % profundo` },
+        { t: "bars", values: [s.stages.deep, s.stages.light, s.stages.rem, s.stages.awake], labels: ["Profundo", "Ligero", "REM", "Despierto"], hi: 0 }]);
+      if (s.months && Math.max(...s.months) > 0) { const mx = Math.max(...s.months);
+        add("mes", P.mint, null, [{ t: "kicker", text: "El mes que mejor dormiste" }, { t: "hero", text: MESES[s.months.indexOf(mx)] }, { t: "line", text: `${hm(mx)} de media` },
+          { t: "bars", values: s.months, labels: MES1, hi: s.months.indexOf(mx) }]); }
+      if (s.weekend_diff !== null && Math.abs(s.weekend_diff) >= 10) add("finde", P.orange, "number1", [{ t: "kicker", text: "El fin de semana" },
+        { t: "hero", text: `${s.weekend_diff > 0 ? "+" : "−"}${hm(Math.abs(s.weekend_diff))}` }, { t: "line", text: s.weekend_diff > 0 ? "duermes más que entre semana." : "duermes menos que entre semana." }]);
+    }
+    if (p?.days) {
+      add("pasos", P.sand, "eq", [{ t: "kicker", text: "Has andado" }, { t: "big", text: p.total, count: true }, { t: "hero", text: "pasos" },
+        { t: "line", text: `${nf(p.km)} km: ${nf(p.avg)} pasos al día de media.` }]);
+      add("record", P.orange, "number1", [{ t: "kicker", text: "Tu día con más pasos" }, { t: "big", text: nf(p.best.steps) },
+        { t: "line", text: new Date(p.best.day + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "long" }) }]);
+      if (p.months && Math.max(...p.months) > 0) { const mx = Math.max(...p.months);
+        add("pasosmes", P.green, null, [{ t: "kicker", text: "Tu mes más andarín" }, { t: "hero", text: MESES[p.months.indexOf(mx)] }, { t: "line", text: `${nf(mx)} pasos al día` },
+          { t: "bars", values: p.months, labels: MES1, hi: p.months.indexOf(mx) }]); }
+    }
+    const cells = [s.nights && ["Duermes", hm(s.avg_min), 1], s.nights && ["De 7 h o más", `${s.good_pct} %`, 1], s.nights && ["Te acuestas", s.bedtime, 1],
+      p?.days && ["Pasos al día", nf(p.avg), 1], p?.days && ["Kilómetros", nf(p.km), 1], p?.rhr && ["Pulso en reposo", `${p.rhr} ppm`, 1],
+      s.nights && ["Mejor racha", `${s.best_streak} noches`, 1], p?.days && ["Días de 10.000", `${p.pct_10k} %`, 1]].filter(Boolean).slice(0, 6);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Salud · ${yl}` }, { t: "big", text: s.nights ? hm(s.avg_min) : nf(p.avg) }, { t: "cells", items: cells }]);
     return S;
   },
   tasks(t, year, who) {

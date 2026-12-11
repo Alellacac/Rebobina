@@ -10,11 +10,13 @@ Los formatos están en docs/fuentes.md.
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
 import os
 import re
+import shutil
 import sqlite3
 import statistics
 import tempfile
@@ -40,7 +42,7 @@ class _Main:
 M = _Main()
 
 router = APIRouter()
-MAX_UPLOAD = 60 * 1024 * 1024
+MAX_UPLOAD = 800 * 1024 * 1024         # la copia de Mi Fitness lleva el pulso de cada minuto de años
 TASKS_EVERY, SERVER_EVERY = 300, 300          # s entre lecturas
 KEEP_DAYS = 400                               # lo del servidor se guarda algo más de un año
 
@@ -48,6 +50,9 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS sleep (user_id INTEGER NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
   deep INTEGER, light INTEGER, rem INTEGER, awake INTEGER, score INTEGER, source TEXT NOT NULL,
   PRIMARY KEY (user_id, start)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS steps (user_id INTEGER NOT NULL, day TEXT NOT NULL, steps INTEGER NOT NULL, meters INTEGER,
+  PRIMARY KEY (user_id, day)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS rhr (user_id INTEGER NOT NULL, day TEXT NOT NULL, bpm INTEGER NOT NULL, PRIMARY KEY (user_id, day)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER,
   finished INTEGER, dest TEXT, text TEXT, state TEXT, kind TEXT);
 CREATE TABLE IF NOT EXISTS pc_up (ts INTEGER PRIMARY KEY, awake INTEGER NOT NULL);
@@ -111,6 +116,16 @@ def tick(now: float | None = None) -> None:
 
 # ======================================================================================================== SUEÑO ===
 STAGE_KEYS = {"deep": ("deep",), "light": ("light", "shallow"), "rem": ("rem",), "awake": ("awake", "wake_dur", "sober")}
+MI_STATE = {2: "deep", 3: "light", 4: "rem", 5: "awake"}       # «state» de cada tramo de sueño en Mi Fitness
+
+
+class Found:
+    """Lo que sale de un archivo: noches, pasos por día y pulso en reposo por día."""
+    def __init__(self) -> None:
+        self.sleeps: list[dict] = []
+        self.steps: dict[str, list[float]] = defaultdict(lambda: [0, 0.0])   # día → [pasos, metros]
+        self.rhr: dict[str, int] = {}
+        self.keys: Counter = Counter()
 
 
 def epoch(v: Any) -> int | None:
@@ -134,6 +149,10 @@ def num(v: Any) -> float | None:
         return None
 
 
+def day_of(ts: int) -> str:
+    return local(ts).date().isoformat()
+
+
 def session(start: int | None, end: int | None, stages: dict[str, float | None], score: Any, source: str) -> dict | None:
     if not start or not end or end <= start or not 20 * 60 <= end - start <= 20 * 3600:
         return None
@@ -142,79 +161,125 @@ def session(start: int | None, end: int | None, stages: dict[str, float | None],
     # Las fases pueden venir en segundos o en minutos: si suman mucho más que la noche, eran segundos
     if st and sum(st.values()) > total * 1.5:
         st = {k: v / 60 for k, v in st.items()}
+    if st and not any(st.values()):
+        st = {}                                   # todo ceros: en Mi Fitness es «sin dato», no «cero minutos»
     sc = num(score)
     return {"start": start, "end": end, **{k: round(st[k]) if k in st else None for k in STAGE_KEYS},
             "score": round(sc) if sc is not None and 0 < sc <= 100 else None, "source": source}
 
 
-def from_json(obj: Any, source: str, out: list[dict]) -> None:
+def from_json(obj: Any, source: str, f: Found) -> None:
     """Un registro de sueño en JSON (Mi Fitness y parecidos): busca inicio, fin y fases por el nombre de la clave."""
     if isinstance(obj, list):
         for o in obj:
-            from_json(o, source, out)
+            from_json(o, source, f)
         return
     if not isinstance(obj, dict):
         return
     low = {str(k).lower(): v for k, v in obj.items()}
-    pick = lambda *names: next((low[k] for k in low for n in names if k == n), None)  # noqa: E731
+    pick = lambda *names: next((low[n] for n in names if n in low), None)  # noqa: E731
     start = epoch(pick("bedtime", "bed_time", "sleep_start", "start_time", "starttime", "start", "begin", "gobedtime"))
     end = epoch(pick("wake_up_time", "wakeup_time", "wake_time", "sleep_end", "end_time", "endtime", "end", "waketime", "leavebedtime"))
-    stages = {}
+    stages: dict[str, float | None] = {}
     for k, words in STAGE_KEYS.items():
         stages[k] = next((num(v) for kk, v in low.items() if any(w in kk for w in words) and
                           ("dur" in kk or "time" in kk or "min" in kk) and not isinstance(v, (dict, list))), None)
+    items = low.get("items")
+    if start and end and isinstance(items, list) and not any(stages.values()):
+        m: dict[str, float] = defaultdict(float)     # sin totales: se suman los tramos
+        for it in items:
+            if isinstance(it, dict) and MI_STATE.get(int(num(it.get("state")) or 0)):
+                a, b = epoch(it.get("start_time")), epoch(it.get("end_time"))
+                if a and b and b > a:
+                    m[MI_STATE[int(num(it["state"]))]] += (b - a) / 60
+        stages = {k: m.get(k, 0.0) for k in STAGE_KEYS} if m else stages
     s = session(start, end, stages, pick("sleep_score", "score", "sleepscore"), source)
     if s:
-        out.append(s)
-    for v in low.values():                   # siestas o tramos dentro del registro del día
-        if isinstance(v, (list, dict)):
-            from_json(v, source, out)
+        f.sleeps.append(s)
+    for k, v in low.items():                 # un informe del día lleva sus noches y siestas dentro (segment_details)
+        if k != "items" and isinstance(v, (list, dict)):
+            from_json(v, source, f)
 
 
-def from_csv(text: str, out: list[dict]) -> None:
-    rows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))
-    if not rows:
+def mi_row(key: str, t: Any, value: str, f: Found, only_sleep: bool) -> None:
+    key = key.strip().lower()
+    f.keys[key] += 1
+    if "sleep" not in key and (only_sleep or key not in ("steps", "resting_heart_rate")):
         return
-    cols = {c.lower().strip(): c for c in rows[0] if c}
+    try:
+        v = json.loads(value)
+    except (ValueError, TypeError):
+        return
+    if "sleep" in key:
+        from_json(v, "mifitness", f)
+    elif isinstance(v, dict) and key == "steps":
+        ts = epoch(v.get("time")) or epoch(t)
+        n = num(v.get("steps")) or 0
+        if ts and 0 < n < 50_000:                # cada fila es un minuto (o un rato): se suman
+            d = f.steps[day_of(ts)]
+            d[0] += n
+            d[1] += num(v.get("distance")) or 0
+    elif isinstance(v, dict) and key == "resting_heart_rate":
+        ts = epoch(v.get("date_time")) or epoch(v.get("time")) or epoch(t)
+        bpm = num(v.get("bpm"))
+        if ts and bpm and 25 <= bpm <= 150:
+            f.rhr[day_of(ts)] = round(bpm)
+
+
+def rows_of(text: io.TextIOBase):
+    """Filas de un CSV. Algunas copias de Mi Fitness llevan cada línea entera entre comillas: se quitan."""
+    for i, row in enumerate(csv.reader(text)):
+        if len(row) == 1 and "," in row[0]:
+            row = next(csv.reader([row[0]]), [])
+        yield [h.strip().lstrip("\ufeff") for h in row] if i == 0 else row
+
+
+def from_csv(text: io.TextIOBase, f: Found, only_sleep: bool = False) -> None:
+    rows = rows_of(text)
+    head = next(rows, [])
+    cols = {c.lower(): i for i, c in enumerate(head) if c}
     if "key" in cols and "value" in cols:    # exportación de Mi Fitness: una fila por dato, el valor en JSON
+        ik, iv, it = cols["key"], cols["value"], cols.get("time")
         for r in rows:
-            if "sleep" in str(r[cols["key"]]).lower():
-                try:
-                    from_json(json.loads(r[cols["value"]]), "mifitness", out)
-                except (ValueError, TypeError):
-                    continue
+            if len(r) > max(ik, iv):
+                mi_row(r[ik], r[it] if it is not None and it < len(r) else None, r[iv], f, only_sleep)
         return
     col = lambda *names: next((cols[c] for c in cols for n in names if n in c), None)  # noqa: E731
     cs, ce = col("inicio", "start", "bedtime", "acost"), col("fin", "end", "wake", "despert")
-    if not cs or not ce:
+    if cs is None or ce is None:
         return
     st = {k: col(*({"deep": ("profund", "deep"), "light": ("liger", "light"), "rem": ("rem",), "awake": ("despierto", "awake")}[k]))
           for k in STAGE_KEYS}
     sc = col("puntu", "score", "nota")
+    get = lambda r, i: r[i] if i is not None and i < len(r) else None  # noqa: E731
     for r in rows:
-        s = session(epoch(r[cs]), epoch(r[ce]), {k: num(r[c]) if c else None for k, c in st.items()}, r[sc] if sc else None, "csv")
+        s = session(epoch(get(r, cs)), epoch(get(r, ce)), {k: num(get(r, i)) for k, i in st.items()}, get(r, sc), "csv")
         if s:
-            out.append(s)
+            f.sleeps.append(s)
 
 
 HC_STAGE = {1: "awake", 3: "awake", 7: "awake", 4: "light", 5: "deep", 6: "rem"}
 
 
-def from_sqlite(path: str, out: list[dict]) -> None:
-    """Copia de Health Connect (Android): tabla de sesiones de sueño y, si la hay, la de fases."""
+def from_sqlite(path: str, f: Found) -> None:
+    """Copia de Health Connect (Android): sesiones de sueño, sus fases y los pasos."""
     c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
         names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        cols = lambda t: [r[1] for r in c.execute(f'PRAGMA table_info("{t}")')]  # noqa: E731
+        steps = next((n for n in names if "steps_record" in n.lower()), None)
+        if steps and {"count", "start_time"} <= set(cols(steps)):
+            for n, st in c.execute(f'SELECT count, start_time FROM "{steps}"'):
+                ts = epoch(st)
+                if ts and n:
+                    f.steps[day_of(ts)][0] += n
         sess = next((n for n in names if "sleep_session" in n.lower()), None)
-        if not sess:
-            return
-        scol = [r[1] for r in c.execute(f'PRAGMA table_info("{sess}")')]
-        if "start_time" not in scol or "end_time" not in scol:
+        if not sess or not {"start_time", "end_time"} <= set(cols(sess)):
             return
         stages: list[tuple[int, int, int]] = []
         stab = next((n for n in names if "sleep_stage" in n.lower()), None)
         if stab:
-            tcol = [r[1] for r in c.execute(f'PRAGMA table_info("{stab}")')]
+            tcol = cols(stab)
             a, b, t = (next((x for x in tcol if x.endswith(s)), None) for s in ("start_time", "end_time", "type"))
             if a and b and t:
                 stages = [(epoch(r[0]) or 0, epoch(r[1]) or 0, int(r[2] or 0)) for r in c.execute(f'SELECT "{a}","{b}","{t}" FROM "{stab}"')]
@@ -228,48 +293,75 @@ def from_sqlite(path: str, out: list[dict]) -> None:
                     m[HC_STAGE[t]] += (b - a) / 60
             s = session(s0, e0, {k: m.get(k) if m else None for k in STAGE_KEYS}, None, "healthconnect")
             if s:
-                out.append(s)
+                f.sleeps.append(s)
     finally:
         c.close()
 
 
-def parse_upload(name: str, data: bytes) -> list[dict]:
-    out: list[dict] = []
-    if data[:2] == b"PK":
+def text_of(raw) -> io.TextIOWrapper:
+    return io.TextIOWrapper(raw, encoding="utf-8-sig", errors="replace", newline="")
+
+
+def parse_file(path: str, name: str, password: str, f: Found) -> None:
+    with open(path, "rb") as fh:
+        magic = fh.read(16)
+    if magic[:2] == b"PK":
+        import pyzipper   # lee también los ZIP cifrados con AES (así manda Xiaomi su copia)
         try:
-            z = zipfile.ZipFile(io.BytesIO(data))
-            for info in z.infolist():
-                if info.flag_bits & 0x1:
-                    raise HTTPException(400, "El ZIP tiene contraseña. Descomprímelo en el móvil o el PC (Xiaomi te manda la "
-                                             "contraseña en el correo) y sube los archivos .csv que trae.")
-                if info.file_size > MAX_UPLOAD * 4:
-                    continue
-                low = info.filename.lower()
-                if low.endswith(".csv") and ("sleep" in low or "fitness" in low or "sueño" in low or "sueno" in low or len(z.infolist()) < 4):
-                    from_csv(z.read(info).decode("utf-8", "replace"), out)
-                elif low.endswith((".db", ".sqlite")):
-                    with tempfile.NamedTemporaryFile(suffix=".db") as t:
-                        t.write(z.read(info)); t.flush()
-                        from_sqlite(t.name, out)
-                elif low.endswith(".json"):
-                    try:
-                        from_json(json.loads(z.read(info)), "json", out)
-                    except ValueError:
-                        pass
+            z = pyzipper.AESZipFile(path)
         except zipfile.BadZipFile:
-            raise HTTPException(400, "Ese ZIP no se puede abrir") from None
-    elif data[:16] == b"SQLite format 3\x00":
-        with tempfile.NamedTemporaryFile(suffix=".db") as t:
-            t.write(data); t.flush()
-            from_sqlite(t.name, out)
-    elif name.lower().endswith(".json") or data.lstrip()[:1] in (b"{", b"["):
+            raise HTTPException(400, "Ese ZIP no se puede abrir. ¿Se descargó entero?") from None
+        with z:
+            infos = z.infolist()
+            if any(i.flag_bits & 0x1 for i in infos):
+                if not password:
+                    raise HTTPException(400, "Ese ZIP tiene contraseña: escríbela (viene en el correo de Xiaomi) y vuelve a subirlo.")
+                z.setpassword(password.encode())
+            for info in infos:
+                low = info.filename.lower()
+                try:
+                    if low.endswith(".csv") and "sport_record" not in low:
+                        with z.open(info) as raw:
+                            from_csv(text_of(raw), f, only_sleep="aggregat" in low)   # el resumen diario repetiría los pasos
+                    elif low.endswith((".db", ".sqlite")):
+                        with tempfile.NamedTemporaryFile(suffix=".db", dir=tmp_dir()) as t, z.open(info) as raw:
+                            shutil.copyfileobj(raw, t); t.flush()
+                            from_sqlite(t.name, f)
+                    elif low.endswith(".json"):
+                        with z.open(info) as raw:
+                            from_json(json.load(raw), "json", f)
+                except RuntimeError as exc:
+                    if "password" in str(exc).lower():
+                        raise HTTPException(400, "La contraseña del ZIP no es esa. Cópiala tal cual del correo de Xiaomi.") from None
+                    raise
+                except ValueError:
+                    continue
+    elif magic == b"SQLite format 3\x00":
+        from_sqlite(path, f)
+    elif name.lower().endswith(".json") or magic.lstrip()[:1] in (b"{", b"["):
         try:
-            from_json(json.loads(data), "json", out)
+            with open(path, "rb") as fh:
+                from_json(json.load(fh), "json", f)
         except ValueError:
             raise HTTPException(400, "Ese JSON no se puede leer") from None
     else:
-        from_csv(data.decode("utf-8", "replace"), out)
-    return out
+        with open(path, "rb") as raw:
+            from_csv(text_of(raw), f)
+
+
+def tmp_dir() -> str:
+    d = os.path.join(M.DATA_DIR, "tmp")          # en la carpeta de datos (el disco grande), no dentro del contenedor
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def parse_upload(name: str, data: bytes, password: str = "") -> Found:
+    """Para los tests y para quien tenga el archivo en memoria."""
+    f = Found()
+    with tempfile.NamedTemporaryFile(dir=tmp_dir()) as t:
+        t.write(data); t.flush()
+        parse_file(t.name, name, password, f)
+    return f
 
 
 def merge_sleep(c: sqlite3.Connection, uid: int, found: list[dict]) -> tuple[int, int]:
@@ -295,28 +387,50 @@ def merge_sleep(c: sqlite3.Connection, uid: int, found: list[dict]) -> tuple[int
 
 @router.post("/api/sleep/import")
 async def sleep_import(request: Request, x_auth_user: str | None = Header(default=None), x_auth_admin: str | None = Header(default=None),
-                       x_file_name: str | None = Header(default=None)) -> dict[str, Any]:
+                       x_file_name: str | None = Header(default=None), x_zip_password: str | None = Header(default=None)) -> dict[str, Any]:
+    """Sube el archivo tal cual (la copia de Mi Fitness puede pesar cientos de MB): se escribe por trozos en la carpeta de
+    datos, se lee y se borra."""
     name = M.who(x_auth_user, x_auth_admin)
-    data = await request.body()
-    if not data:
-        raise HTTPException(400, "El archivo está vacío")
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "El archivo pasa de 60 MB: sube solo el .csv o el .db del sueño")
-    found = parse_upload(unquote(x_file_name or ""), data)     # el navegador lo manda con encodeURIComponent
-    if not found:
-        raise HTTPException(400, "No he encontrado noches en ese archivo. Sirven la exportación de Mi Fitness (los .csv), "
-                                 "la copia de Health Connect (.zip o .db) o un CSV con columnas inicio y fin.")
+    f, size = Found(), 0
+    with tempfile.NamedTemporaryFile(dir=tmp_dir()) as t:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > MAX_UPLOAD:
+                raise HTTPException(413, f"El archivo pasa de {MAX_UPLOAD // 2**20} MB")
+            t.write(chunk)
+        t.flush()
+        if not size:
+            raise HTTPException(400, "El archivo está vacío")
+        # el navegador manda nombre y contraseña con encodeURIComponent (las cabeceras solo llevan ASCII)
+        await asyncio.to_thread(parse_file, t.name, unquote(x_file_name or ""), unquote(x_zip_password or ""), f)
+    if not f.sleeps and not f.steps and not f.rhr:
+        seen = ", ".join(k for k, _ in f.keys.most_common(8))
+        raise HTTPException(400, "No he encontrado noches ni pasos en ese archivo." + (f" Trae datos de: {seen}." if seen else
+                                 " Sirven la copia de Mi Fitness (el ZIP del correo), la de Health Connect o un CSV con columnas inicio y fin."))
     with M.db() as c:
-        added, repeated = merge_sleep(c, M.user_id(c, name), found)
-    return {"added": added, "repeated": repeated, "message": f"Listo: {added} noches nuevas y {repeated} que ya estaban (o mejores ahora)."}
+        uid = M.user_id(c, name)
+        added, repeated = merge_sleep(c, uid, f.sleeps)
+        for d, (n, meters) in f.steps.items():
+            if n:
+                c.execute("INSERT OR REPLACE INTO steps VALUES (?,?,?,?)", (uid, d, int(n), int(meters)))
+        for d, bpm in f.rhr.items():
+            c.execute("INSERT OR REPLACE INTO rhr VALUES (?,?,?)", (uid, d, bpm))
+    days = sum(1 for v in f.steps.values() if v[0])
+    parts = [f"{added} noches nuevas" + (f" ({repeated} ya estaban)" if repeated else "") if added or repeated else "",
+             f"pasos de {days} días" if days else "", f"pulso en reposo de {len(f.rhr)} días" if f.rhr else ""]
+    msg = "Listo: " + ", ".join(p for p in parts if p) + "."
+    return {"added": added, "repeated": repeated, "step_days": days, "rhr_days": len(f.rhr), "message": msg}
 
 
 @router.delete("/api/sleep")
 def sleep_delete(x_auth_user: str | None = Header(default=None), x_auth_admin: str | None = Header(default=None)) -> dict[str, Any]:
     name = M.who(x_auth_user, x_auth_admin)
     with M.db() as c:
-        n = c.execute("DELETE FROM sleep WHERE user_id=?", (M.user_id(c, name),)).rowcount
-    return {"ok": True, "message": f"Borradas {n} noches."}
+        uid = M.user_id(c, name)
+        n = c.execute("DELETE FROM sleep WHERE user_id=?", (uid,)).rowcount
+        d = c.execute("DELETE FROM steps WHERE user_id=?", (uid,)).rowcount
+        c.execute("DELETE FROM rhr WHERE user_id=?", (uid,))
+    return {"ok": True, "message": f"Borradas {n} noches y los pasos de {d} días."}
 
 
 def clock_min(ts: int, pivot: int = 12) -> float:
@@ -392,13 +506,48 @@ def sleep_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
             "since": days[0]["day"]}
 
 
+def steps_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any] | None:
+    rows = [dict(r) for r in c.execute("SELECT day, steps, meters FROM steps WHERE user_id=? AND steps > 0 ORDER BY day", (uid,))
+            if year == "all" or r["day"][:4] == year]
+    hr = [r["bpm"] for r in c.execute("SELECT day, bpm FROM rhr WHERE user_id=? ORDER BY day", (uid,)) if year == "all" or r["day"][:4] == year]
+    if not rows and not hr:
+        return None
+    out: dict[str, Any] = {"rhr": round(statistics.mean(hr)) if hr else None,
+                           "rhr_change": (round(statistics.mean(hr[-30:]) - statistics.mean(hr[:30])) if len(hr) >= 60 else None)}
+    if not rows:
+        return out
+    n = [r["steps"] for r in rows]
+    months, mc, wd, wc = [0] * 12, [0] * 12, [0] * 7, [0] * 7
+    streak = best = 0
+    prev = None
+    for r in rows:
+        d = datetime.fromisoformat(r["day"])
+        months[d.month - 1] += r["steps"]; mc[d.month - 1] += 1
+        wd[d.weekday()] += r["steps"]; wc[d.weekday()] += 1
+        ok = r["steps"] >= 10_000
+        streak = (streak + 1 if prev and (d - prev).days == 1 and streak else 1) if ok else 0
+        best = max(best, streak)
+        prev = d
+    top = max(rows, key=lambda r: r["steps"])
+    return {**out, "days": len(rows), "total": sum(n), "avg": round(statistics.mean(n)), "km": round(sum(r["meters"] or 0 for r in rows) / 1000),
+            "best": {"day": top["day"], "steps": top["steps"]}, "pct_10k": round(100 * sum(x >= 10_000 for x in n) / len(n)), "best_streak": best,
+            "months": [round(m / k) if k else 0 for m, k in zip(months, mc)] if year != "all" else None,
+            "weekdays": [round(m / k) if k else 0 for m, k in zip(wd, wc)],
+            "last": [{"day": r["day"], "steps": r["steps"]} for r in rows[-30:]], "since": rows[0]["day"]}
+
+
 @router.get("/api/sleep")
 def sleep_status(year: str = "all", user: str | None = None, x_auth_user: str | None = Header(default=None),
                  x_auth_admin: str | None = Header(default=None)) -> dict[str, Any]:
     name = M.who(x_auth_user, x_auth_admin, user)
     check_year(year)
     with M.db() as c:
-        return sleep_summary(c, M.user_id(c, name), year)
+        uid = M.user_id(c, name)
+        out = sleep_summary(c, uid, year)
+        out["steps"] = steps_summary(c, uid, year)
+        sy = {r[0][:4] for r in c.execute("SELECT day FROM steps WHERE user_id=?", (uid,))}
+        out["years"] = sorted(set(out["years"]) | sy, reverse=True)
+        return out
 
 
 # ===================================================================================================== ENCARGOS ===

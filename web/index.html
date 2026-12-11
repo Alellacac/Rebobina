@@ -25,7 +25,7 @@
   <nav class="tabs" id="tabs" aria-label="Secciones">
     <button class="tab on" data-tab="wrap"><span>🎧</span>Música</button>
     <button class="tab" data-tab="juegos"><span>🎮</span>Juegos</button>
-    <button class="tab" data-tab="sueno"><span>🌙</span>Sueño</button>
+    <button class="tab" data-tab="sueno"><span>❤️</span>Salud</button>
     <button class="tab hidden" data-tab="taller" id="tallerTab"><span>🛠️</span>Taller</button>
     <button class="tab hidden" data-tab="servidor" id="servidorTab"><span>🖥️</span>Servidor</button>
     <button class="tab" data-tab="recent"><span>🕒</span>Historial</button>
@@ -133,11 +133,6 @@
     <!-- HISTORIAL -->
     <section id="tab-juegos" class="pane hidden">
       <div class="filters"><label><span>Año</span><select id="gyear" class="yearsel"></select></label></div>
-      <div class="card hidden" id="gamesOff">
-        <h2>🎮 Conecta Steam</h2>
-        <p>Rebobina apunta cada día las horas de tus juegos de Steam. Conéctalo en <b>Fuentes</b> y desde mañana verás aquí tus horas, semanas y juegos.</p>
-        <button class="btn" id="gamesGo">Ir a Fuentes</button>
-      </div>
       <div id="gamesBody" class="hidden">
         <div class="cover cover-games">
           <div class="cover-text">
@@ -153,6 +148,31 @@
           <div class="card"><h2>🗓️ Horas por mes</h2><div class="bars" id="gMonths"></div></div>
           <div class="card"><h2>🏆 Los que más</h2><ol class="rank games" id="gTop"></ol></div>
         </div>
+      </div>
+      <div class="card" id="steamCard">
+        <h2>🎮 Tu Steam</h2>
+        <p id="stState"></p>
+        <div class="notice hidden" id="stError"></div>
+        <div id="stForm">
+          <p class="small">Steam solo da el total de horas de cada juego. Rebobina lo apunta una vez al día y así saca tus horas
+            por mes y tus juegos del año <b>desde el día que lo conectas</b>.</p>
+          <ol class="steps">
+            <li>Saca tu clave de la Web API (gratis, con tu cuenta de Steam).
+              <a class="btn small" href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Pedir clave ↗</a>
+              En «Nombre de dominio» vale cualquier cosa (por ejemplo, localhost).</li>
+            <li>En tu perfil de Steam › Editar perfil › Privacidad, pon <b>«Detalles del juego»</b> en Público.</li>
+            <li>Pega aquí la URL de tu perfil (o tu SteamID) y la clave.</li>
+          </ol>
+          <form class="stform" id="stConnect">
+            <input id="stId" placeholder="steamcommunity.com/id/… o SteamID" autocomplete="off" autocapitalize="off" spellcheck="false"
+              aria-label="Tu perfil de Steam" maxlength="120" required>
+            <input id="stKey" placeholder="Clave de la Web API (32 caracteres)" autocomplete="off" autocapitalize="off" spellcheck="false"
+              aria-label="Tu clave de la Web API de Steam" maxlength="32" required>
+            <button class="btn primary">Conectar</button>
+          </form>
+          <p class="small muted">La clave se queda en tu Rebobina y no vuelve a salir de ahí, ni siquiera para el admin.</p>
+        </div>
+        <div class="actions left hidden" id="stActions"><button class="btn danger" id="stOff">Desconectar</button></div>
       </div>
     </section>
 
@@ -176,26 +196,49 @@
         </div>
         <div class="card"><h2>🛏️ A qué hora te acuestas</h2><div class="bars" id="sBed"></div></div>
       </div>
+      <div id="stepsBody" class="hidden">
+        <div class="cover cover-steps">
+          <div class="cover-text">
+            <p class="kicker" id="pKicker"></p>
+            <p class="cover-big"><b id="pAvg">0</b><span>pasos al día de media</span></p>
+            <p id="pSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="sleep">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="pTiles"></div>
+        <div class="card"><h2>👟 Tus últimos días</h2><div class="bars nights" id="pLast"></div><p class="small muted">En verde, los días de 10.000 pasos o más.</p></div>
+        <div class="grid2">
+          <div class="card" id="pMonthsCard"><h2>📅 Pasos por mes</h2><div class="bars" id="pMonths"></div><p class="small muted">Media al día.</p></div>
+          <div class="card"><h2>📆 Según el día</h2><div class="bars" id="pWeek"></div></div>
+        </div>
+      </div>
       <div class="card" id="sleepUp">
-        <h2>🌙 Sube tus datos de sueño</h2>
-        <p>Rebobina no se conecta a la nube de tu reloj: subes el archivo que exportas y se queda aquí. Puedes subirlo las veces
-          que quieras; las noches repetidas no se duplican.</p>
-        <details><summary><b>Xiaomi (Mi Fitness)</b></summary><ol class="steps small">
-          <li>Entra en <a href="https://account.xiaomi.com/" target="_blank" rel="noopener">account.xiaomi.com</a> › <b>Privacidad</b> ›
-            <b>Gestionar tus datos</b> › <b>Mi Fitness</b> › <b>Descargar</b>. Te llega un correo con el enlace.</li>
-          <li>Si el ZIP pide contraseña (viene en el correo), descomprímelo y sube los archivos <b>.csv</b>. Si no, sube el ZIP tal cual.</li>
+        <h2>❤️ Sube tus datos del reloj</h2>
+        <p>Rebobina no se conecta a la nube de Xiaomi: subes la copia de tus datos y se lee aquí (sueño, pasos y pulso en
+          reposo). Súbela cuando quieras, por ejemplo una vez al mes: lo repetido no se duplica.</p>
+        <details open><summary><b>Xiaomi (Mi Fitness): la copia completa</b></summary><ol class="steps small">
+          <li>Abre Mi Fitness en el móvil y deja que sincronice el reloj: la copia trae solo lo que ya está en la nube de Xiaomi.</li>
+          <li>En el navegador, entra en <a href="https://account.xiaomi.com/" target="_blank" rel="noopener">account.xiaomi.com</a> con tu cuenta
+            (te manda un código al correo y a veces pide un captcha).</li>
+          <li><b>Privacidad</b> › <b>Gestionar tus datos</b> › <b>Mi Fitness</b> › <b>Descargar una copia</b>. Pide otro código y
+            hay que confirmar tras una cuenta atrás.</li>
+          <li>Xiaomi te manda un correo con un <b>enlace</b> y una <b>contraseña</b>. Suele tardar minutos, pero puede tardar hasta
+            15 días laborables; el enlace dura 7 días.</li>
+          <li>En el enlace, pulsa <b>File #1</b> y descarga el ZIP. No hace falta descomprimirlo (Windows no sabe, va cifrado):
+            súbelo aquí tal cual y escribe la contraseña del correo.</li>
         </ol></details>
         <details><summary><b>Android (Health Connect)</b></summary><ol class="steps small">
-          <li>Haz que Mi Fitness (o tu app del reloj) escriba en Health Connect.</li>
-          <li>Ajustes › Seguridad y privacidad › Privacidad › <b>Health Connect</b> › <b>Exportar datos</b> (o Copia de seguridad). Sube el ZIP que sale.</li>
+          <li>En Mi Fitness, busca <b>Health Connect</b> (en Perfil o en Ajustes) y deja que escriba sueño y pasos.</li>
+          <li>Ajustes del móvil › Health Connect › <b>Exportar datos</b> (o Copia de seguridad). Sube el ZIP que sale.</li>
         </ol></details>
         <details><summary><b>Un CSV tuyo</b></summary><p class="small">Columnas <code>inicio</code> y <code>fin</code> (fecha y hora) y, si las
           tienes, <code>profundo</code>, <code>ligero</code>, <code>rem</code> y <code>despierto</code> en minutos.</p></details>
+        <label class="pwzip">Contraseña del ZIP (si la pide)<input id="zipPw" type="password" autocomplete="off" spellcheck="false"></label>
         <label class="drop" id="sleepDrop" tabindex="0">
-          <span class="drop-icon">🌙</span><b>Toca para elegir el archivo</b><span class="muted small">ZIP, CSV, JSON o .db</span>
+          <span class="drop-icon">🌙</span><b id="sleepDropText">Toca para elegir el archivo</b><span class="muted small">ZIP, CSV, JSON o .db</span>
           <input type="file" id="sleepFile" accept=".zip,.csv,.json,.db,.sqlite" multiple hidden>
         </label>
-        <div class="actions left"><button class="btn small danger hidden" id="sleepDel">Borrar mis datos de sueño</button></div>
+        <div class="actions left"><button class="btn small danger hidden" id="sleepDel">Borrar mis datos de salud</button></div>
       </div>
     </section>
 
@@ -320,31 +363,6 @@
         <div class="actions left"><button class="btn" id="spRequest">📨 Pedir mis datos a Spotify</button></div>
       </div>
 
-      <div class="card">
-        <h2>🎮 Steam</h2>
-        <p id="stState"></p>
-        <div class="notice hidden" id="stError"></div>
-        <div id="stForm">
-          <p class="small">Steam solo da el total de horas de cada juego. Rebobina lo apunta una vez al día y así saca tus horas
-            por mes y tus juegos del año <b>desde el día que lo conectas</b>.</p>
-          <ol class="steps">
-            <li>Saca tu clave de la Web API (gratis, con tu cuenta de Steam).
-              <a class="btn small" href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Pedir clave ↗</a>
-              En «Nombre de dominio» vale cualquier cosa (por ejemplo, localhost).</li>
-            <li>En tu perfil de Steam › Editar perfil › Privacidad, pon <b>«Detalles del juego»</b> en Público.</li>
-            <li>Pega aquí la URL de tu perfil (o tu SteamID) y la clave.</li>
-          </ol>
-          <form class="stform" id="stConnect">
-            <input id="stId" placeholder="steamcommunity.com/id/… o SteamID" autocomplete="off" autocapitalize="off" spellcheck="false"
-              aria-label="Tu perfil de Steam" maxlength="120" required>
-            <input id="stKey" placeholder="Clave de la Web API (32 caracteres)" autocomplete="off" autocapitalize="off" spellcheck="false"
-              aria-label="Tu clave de la Web API de Steam" maxlength="32" required>
-            <button class="btn primary">Conectar</button>
-          </form>
-          <p class="small muted">La clave se queda en tu Rebobina y no vuelve a salir de ahí, ni siquiera para el admin.</p>
-        </div>
-        <div class="actions left hidden" id="stActions"><button class="btn danger" id="stOff">Desconectar</button></div>
-      </div>
 
       <div class="card">
         <h2>📥 Subir un historial</h2>

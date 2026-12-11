@@ -96,6 +96,7 @@ const bars = (values, labels, hi = values.indexOf(Math.max(...values)), title = 
 function show(tab) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
+  document.body.dataset.zone = tab;
   ({ wrap: loadWrap, juegos: loadGames, sueno: loadSleep, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) show(b.dataset.tab); });
@@ -176,8 +177,8 @@ const loadGames = run(async () => {
   const ys = $("gyear"); if (!ys.options.length) { ys.innerHTML = $("year").innerHTML; }
   ys.value = sel.year;
   const g = await api(`/steam?year=${sel.year}${userQ()}`), ok = g.connected && g.since;
-  $("gamesOff").classList.toggle("hidden", !!ok); $("gamesBody").classList.toggle("hidden", !ok);
-  if (!ok) { if (g.connected) $("gamesOff").querySelector("p").textContent = "Steam está conectado. El primer día solo sirve de punto de partida: mañana empiezan a contar las horas."; return; }
+  renderSteam(g); $("gamesBody").classList.toggle("hidden", !ok);
+  if (!ok) return;
   $("gKicker").textContent = sel.year === "all" ? "Desde que conectaste Steam" : `Tu ${sel.year} en juegos`;
   $("gHours").textContent = hrs(g.minutes);
   $("gSince").textContent = `Cuenta desde el ${day(g.since, LONG)}, cuando se conectó Steam${g.persona ? ` (${g.persona})` : ""}.` + (g.error ? ` ⚠️ ${g.error}` : "");
@@ -197,7 +198,6 @@ const loadGames = run(async () => {
     || "<li class='muted'>Aún no hay horas nuevas: vuelve mañana.</li>";
 });
 $("gyear").addEventListener("change", (e) => { sel.year = e.target.value; $("year").value = sel.year; loadGames(); });
-$("gamesGo").addEventListener("click", () => show("fuentes"));
 const loadOtd = run(async () => {
   const o = await api(`/onthisday?${userQ()}`);
   $("otdCard").classList.toggle("hidden", !o.years.length);
@@ -317,18 +317,19 @@ function renderSpotify(sp) {
 }
 function renderSteam(st) {
   $("stState").textContent = st.connected ? `Conectado como ${st.persona || "tu cuenta"}. Última lectura: ${st.last_poll ? when(st.last_poll) : "aún ninguna"}. Se lee una vez al día.`
-    : "Sin conectar.";
+    + (st.since && st.minutes ? "" : " El primer día solo sirve de punto de partida: mañana empiezan a contar tus horas.")
+    : "Conecta tu cuenta y Rebobina apuntará cada día las horas de tus juegos.";
   $("stError").textContent = st.error || ""; $("stError").classList.toggle("hidden", !st.error);
   $("stForm").classList.toggle("hidden", st.connected); $("stActions").classList.toggle("hidden", !st.connected);
 }
 $("stConnect").addEventListener("submit", run(async (e) => {
   e.preventDefault();
-  renderSteam(await api("/steam", { method: "POST", json: { steam: $("stId").value, api_key: $("stKey").value } }));
+  await api("/steam", { method: "POST", json: { steam: $("stId").value, api_key: $("stKey").value } }); loadGames();
   $("stKey").value = ""; toast("Steam conectado. Las horas por mes empiezan a contar desde hoy.");
 }));
 $("stOff").addEventListener("click", run(async () => {
   if (!confirm("¿Desconectar Steam? Las horas ya apuntadas se quedan.")) return;
-  toast((await api("/steam", { method: "DELETE" })).message); renderSteam(await api("/steam"));
+  toast((await api("/steam", { method: "DELETE" })).message); loadGames();
 }));
 $("pwForm").addEventListener("submit", run(async (e) => {
   e.preventDefault();
@@ -338,7 +339,6 @@ $("pwForm").addEventListener("submit", run(async (e) => {
 const loadSources = run(async () => {
   const r = await loadRecent();
   renderSpotify(me.spotify);
-  renderSteam(await api("/steam"));
   $("accountCard").classList.toggle("hidden", me.auth !== "local");
   $("imported").innerHTML = ["spotify", "offline"].map((s) => `<li><i class="dot s-${s}"></i><div><b>${SRC[s]}${s === "spotify" ? " (archivo)" : ""}</b>
     <span class="sub">${nf(r.imported[s] || 0)} escuchas importadas</span></div>
@@ -527,8 +527,21 @@ const MES1 = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], DIAS 
 
 const loadSleep = run(async () => {
   const s = await api(`/sleep?year=${sel.year}${userQ()}`); zdata.sleep = s; fillYears($("syear"), s.years);
-  const ok = s.nights > 0; $("sleepBody").classList.toggle("hidden", !ok); $("sleepDel").classList.toggle("hidden", !ok && !s.years.length);
-  $("sleepUp").classList.toggle("compact", ok);
+  const ok = s.nights > 0, p = s.steps; $("sleepBody").classList.toggle("hidden", !ok); $("sleepDel").classList.toggle("hidden", !s.years.length);
+  $("stepsBody").classList.toggle("hidden", !p?.days);
+  if (p?.days) {
+    $("pKicker").textContent = sel.year === "all" ? "Todos tus pasos" : `Tu ${sel.year} andando`;
+    $("pAvg").textContent = nf(p.avg);
+    $("pSub").textContent = `${nf(p.total)} pasos y ${nf(p.km)} km en ${pl(p.days, "día", "días")}, desde el ${day(p.since, LONG)}.`;
+    tiles("pTiles", [[nf(p.best.steps), `tu récord (${day(p.best.day, LONG)})`], [`${p.pct_10k} %`, "días de 10.000 pasos o más"],
+      [pl(p.best_streak, "día", "días"), "tu mejor racha de 10.000"], p.rhr && [`${p.rhr} ppm`, "pulso en reposo de media"],
+      p.rhr_change !== null && [`${p.rhr_change > 0 ? "+" : p.rhr_change < 0 ? "−" : ""}${Math.abs(p.rhr_change)} ppm`, "tu pulso en reposo del último mes frente al primero"]]);
+    $("pLast").innerHTML = bars(p.last.map((d) => d.steps), p.last.map((d, i) => (i % 5 ? "" : d.day.slice(8))), -1, (v) => `${nf(v)} pasos`);
+    $("pLast").querySelectorAll("div").forEach((d, i) => d.classList.toggle("good", p.last[i].steps >= 10000));
+    $("pMonthsCard").classList.toggle("hidden", !p.months);
+    if (p.months) $("pMonths").innerHTML = bars(p.months, MES1, undefined, (v) => `${nf(v)} pasos`);
+    $("pWeek").innerHTML = bars(p.weekdays, DIAS, undefined, (v) => `${nf(v)} pasos`);
+  }
   if (!ok) return;
   $("sKicker").textContent = sel.year === "all" ? "Todas tus noches" : `Tu ${sel.year} durmiendo`;
   $("sAvg").textContent = hm(s.avg_min);
@@ -553,12 +566,15 @@ const loadSleep = run(async () => {
   $("sBed").innerHTML = bars(s.bed_hist, s.bed_hist.map((_, i) => String((18 + i) % 24)), undefined, (v) => pl(v, "noche", "noches"));
 });
 async function sleepUpload(list) {
-  let added = 0, rep = 0;
-  for (const f of list) {
-    const r = await api("/sleep/import", { method: "POST", body: f, headers: { "X-File-Name": encodeURIComponent(f.name) } });
-    added += r.added; rep += r.repeated;
-  }
-  toast(`Listo: ${pl(added, "noche nueva", "noches nuevas")} y ${pl(rep, "que ya estaba", "que ya estaban")}.`); loadSleep();
+  const t = $("sleepDropText"), label = t.textContent, msgs = [];
+  try {
+    for (const f of list) {
+      t.textContent = `Subiendo y leyendo ${f.name}… (una copia grande tarda un minuto)`;
+      msgs.push((await api("/sleep/import", { method: "POST", body: f,
+        headers: { "X-File-Name": encodeURIComponent(f.name), "X-Zip-Password": encodeURIComponent($("zipPw").value) } })).message);
+    }
+  } finally { t.textContent = label; }
+  toast(msgs.join(" ")); loadSleep();
 }
 $("sleepFile").addEventListener("change", run(async (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await sleepUpload(f); }));
 $("sleepDrop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("sleepFile").click(); } });
