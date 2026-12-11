@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover"/>
+  <meta name="theme-color" content="#0a0e18"/>
+  <title>Rebobina</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="preload" href="./fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./stories.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <header class="top">
+    <div>
+      <h1>Rebobina</h1>
+      <p class="muted">Jellyfin, Spotify y sin conexión, todo junto</p>
+    </div>
+    <span class="who"><span id="who"></span> <button class="btn small hidden" id="logoutBtn">Salir</button></span>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Secciones">
+    <button class="tab on" data-tab="wrap"><span>🎧</span>Tu año</button>
+    <button class="tab" data-tab="recent"><span>🕒</span>Historial</button>
+    <button class="tab" data-tab="fuentes"><span>🔌</span>Fuentes</button>
+    <button class="tab hidden" data-tab="admin" id="adminTab"><span>⚙️</span>Admin</button>
+  </nav>
+
+  <main class="wrap">
+    <!-- TU AÑO -->
+    <section id="tab-wrap" class="pane">
+      <div class="filters">
+        <label><span>Año</span><select id="year"></select></label>
+        <label id="userBox" class="hidden"><span>Persona</span><select id="userSel"></select></label>
+        <div class="seg" id="source" role="group" aria-label="De dónde">
+          <button data-s="all" class="on">Todo</button>
+          <button data-s="jellyfin">Jellyfin</button>
+          <button data-s="spotify">Spotify</button>
+          <button data-s="offline">Sin conexión</button>
+        </div>
+      </div>
+
+      <div id="empty" class="card hidden">
+        <h2>🎶 Aún no hay escuchas</h2>
+        <p>Lo que escuchas en Jellyfin aparece solo cada pocos minutos. Para sumar Spotify, ve a <b>Fuentes</b>: puedes
+          conectar tu cuenta y subir tu historial.</p>
+        <p class="muted small" id="emptyLink"></p>
+      </div>
+
+      <div id="wrapBody">
+        <!-- Portada -->
+        <div class="cover" id="cover">
+          <div class="collage" id="collage" aria-hidden="true"></div>
+          <div class="cover-text">
+            <p class="kicker" id="coverKicker">Tu 2026 en música</p>
+            <p class="cover-big"><b id="minutes">0</b><span>minutos</span></p>
+            <p id="coverSub"></p>
+            <div class="cover-actions">
+              <button class="btn play" id="storiesBtn">▶ Ver tus historias</button>
+              <button class="btn light" id="playlistBtn">＋ Crear tu playlist</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="listener card" id="listener">
+          <span class="listener-emoji" id="lEmoji">🎧</span>
+          <div><p class="kicker">Tu tipo de oyente</p><h2 id="lType">—</h2><p id="lWhy" class="muted"></p></div>
+        </div>
+
+        <div class="tiles" id="tiles"></div>
+
+        <div class="grid2">
+          <div class="card"><h2>🔥 Tus canciones</h2><ol class="rank" id="topTracks"></ol>
+            <button class="btn small more" data-all="tracks">Ver todas tus canciones</button></div>
+          <div class="card"><h2>🎤 Tus artistas</h2><ol class="rank round" id="topArtists"></ol>
+            <button class="btn small more" data-all="artists">Ver todos tus artistas</button></div>
+        </div>
+
+        <div class="card"><h2>💿 Tus álbumes</h2><div class="albums" id="topAlbums"></div>
+          <button class="btn small more" data-all="albums">Ver todos tus álbumes</button></div>
+
+        <div class="grid2" id="tasteRow">
+          <div class="card" id="genresCard"><h2>🏷️ Tus géneros</h2><div class="chips" id="genres"></div>
+            <p class="muted small">Salen de las etiquetas de tus canciones en Jellyfin (Spotify ya no da géneros).</p></div>
+          <div class="card" id="decadesCard"><h2>📼 Tus décadas</h2><div class="bars" id="decades"></div></div>
+        </div>
+
+        <div class="card" id="calCard">
+          <h2>🗓️ Tu año, día a día</h2>
+          <div class="cal-scroll"><div class="cal" id="cal"></div></div>
+          <div class="cal-legend"><span class="muted small">Menos</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span class="muted small">Más</span></div>
+        </div>
+
+        <div class="grid2">
+          <div class="card"><h2>📅 Minutos por mes</h2><div class="bars" id="months"></div></div>
+          <div class="card"><h2>⏰ A qué hora escuchas</h2><div class="bars hours" id="hours"></div></div>
+        </div>
+
+        <div class="card"><h2>✨ Momentos</h2><div class="moments" id="moments"></div></div>
+
+        <div class="card hidden" id="gamesCard">
+          <h2>🎮 Tus juegos</h2>
+          <p class="muted small" id="gamesSince"></p>
+          <div class="grid2">
+            <div><h3>Horas por mes</h3><div class="bars" id="gamesMonths"></div></div>
+            <div><h3>Los que más</h3><ol class="rank" id="gamesTop"></ol></div>
+          </div>
+        </div>
+
+        <div class="card hidden" id="otdCard"><h2>⏪ Hace un año…</h2><div id="otd" class="otd"></div></div>
+
+        <div class="card">
+          <h2>🔌 De dónde viene</h2>
+          <div class="srcbar" id="srcBar"></div><ul class="legend" id="srcLegend"></ul>
+          <p class="muted small" id="undated"></p>
+          <p class="muted small" id="spCredit">Algunas carátulas y fotos vienen de <a href="https://open.spotify.com" target="_blank" rel="noopener">Spotify</a>.</p>
+        </div>
+      </div>
+
+      <div class="card" id="noticeCard">
+        <h2>🔔 Tu aviso anual</h2>
+        <p>El día que elijas te llega por Telegram el resumen de tu año (en diciembre, el del año en curso; otro mes, el del
+          año anterior). Una vez al año.</p>
+        <div id="noticeNoBot" class="notice hidden">Primero conecta el bot de Telegram en tu servicio de avisos.</div>
+        <div class="notice-form">
+          <label class="chk"><input type="checkbox" id="nOn"><span></span>Avisarme</label>
+          <label>Día <select id="nDay"></select></label>
+          <label>Mes <select id="nMonth"></select></label>
+          <label>Hora <select id="nTime"></select></label>
+          <button class="btn" id="nSave">Guardar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORIAL -->
+    <section id="tab-recent" class="pane hidden">
+      <div class="card">
+        <h2>🕒 Últimas escuchas</h2>
+        <p class="muted small">Las 100 más recientes con fecha. Jellyfin se lee cada <span id="pollMin">10</span> minutos y
+          Spotify (si lo conectas) cada 15. Lo escuchado sin conexión aparece cuando la app del móvil vuelve a tener red y se
+          lo cuenta a Jellyfin.</p>
+        <ul class="hist" id="hist"></ul>
+      </div>
+    </section>
+
+    <!-- FUENTES -->
+    <section id="tab-fuentes" class="pane hidden">
+      <div class="card">
+        <h2>🎛️ Jellyfin y Amcfy</h2>
+        <p>Se apunta solo todo lo que suena <b>con conexión</b> en Jellyfin, desde cualquier app (Amcfy, la web, Finamp…).
+          Cada canción que empieza es una escucha, aunque la saltes, y el tiempo es lo que sonó de verdad.</p>
+        <p class="small">Lo que escuchas en Amcfy <b>sin conexión</b> no le llega al servidor: solo queda en el Informe de
+          Amcfy, que no se puede exportar. Si quieres que cuente, escucha con datos o con wifi.</p>
+      </div>
+      <div class="card sp-card">
+        <h2><span class="sp-dot"></span>Spotify</h2>
+        <div id="lbBox" class="hidden">
+          <p id="lbState"></p>
+          <div class="notice hidden" id="lbError"></div>
+          <ol class="steps" id="lbSteps">
+            <li>Entra en ListenBrainz o créate una cuenta (gratis).
+              <a class="btn small" href="https://listenbrainz.org/login/" target="_blank" rel="noopener">Abrir ListenBrainz ↗</a></li>
+            <li>En <b>Conectar servicios › Spotify</b>, elige <b>«Record listening history»</b> y acepta con tu cuenta de Spotify.
+              <a class="btn small" href="https://listenbrainz.org/settings/music-services/details/" target="_blank" rel="noopener">Conectar Spotify ↗</a></li>
+            <li>Escribe aquí tu usuario de ListenBrainz (el de tu perfil) y pulsa Guardar.</li>
+          </ol>
+          <form class="lbrow" id="lbForm">
+            <input id="lbUser" placeholder="Tu usuario" autocomplete="off" autocapitalize="off" spellcheck="false"
+              aria-label="Tu usuario de ListenBrainz" maxlength="64" required>
+            <button class="btn primary" id="lbSave">Guardar</button>
+          </form>
+          <div class="actions left hidden" id="lbActions">
+            <button class="btn" id="lbPoll">🔄 Leer ahora</button>
+            <button class="btn danger" id="lbOff">Quitar</button>
+          </div>
+          <p class="small muted">Ojo: en ListenBrainz tus escuchas son <b>públicas</b> (cualquiera puede ver tu perfil). Lo escuchado
+            en Spotify sin conexión no siempre llega: el archivo de abajo sí lo trae.</p>
+        </div>
+        <div id="spBox">
+          <p id="spState"></p>
+          <div class="notice hidden" id="spError"></div>
+          <div class="actions left">
+            <button class="btn sp" id="spConnect">Conectar Spotify</button>
+            <button class="btn" id="spPoll">🔄 Leer ahora</button>
+            <button class="btn danger" id="spDisconnect">Desconectar</button>
+          </div>
+        </div>
+        <h3>Hasta qué día llega cada fuente</h3>
+        <ul class="coverage" id="coverage"></ul>
+        <h3>Tu historial completo (lo que la app no puede pedir por ti)</h3>
+        <p class="small">Spotify no deja que ninguna app pida tus datos: se piden a mano y tardan días. Lo que llega en directo
+          empieza el día que lo conectas y no dice cuánto escuchaste de cada canción. Con el archivo tendrás todo tu pasado.</p>
+        <ol class="steps">
+          <li>Pulsa <b>Pedir mis datos</b>: se abre la página de privacidad de Spotify.</li>
+          <li>Marca <b>«Historial de reproducción ampliado»</b> y pide los datos. Confirma el correo que te mandan.</li>
+          <li>Cuando llegue el correo (hasta 30 días, normalmente menos), descarga el ZIP y súbelo aquí abajo <b>tal cual</b>.</li>
+        </ol>
+        <div class="actions left"><button class="btn" id="spRequest">📨 Pedir mis datos a Spotify</button></div>
+      </div>
+
+      <div class="card">
+        <h2>🎮 Steam</h2>
+        <p id="stState"></p>
+        <div class="notice hidden" id="stError"></div>
+        <div id="stForm">
+          <p class="small">Steam solo da el total de horas de cada juego. Rebobina lo apunta una vez al día y así saca tus horas
+            por mes y tus juegos del año <b>desde el día que lo conectas</b>.</p>
+          <ol class="steps">
+            <li>Saca tu clave de la Web API (gratis, con tu cuenta de Steam).
+              <a class="btn small" href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Pedir clave ↗</a>
+              En «Nombre de dominio» vale cualquier cosa (por ejemplo, localhost).</li>
+            <li>En tu perfil de Steam › Editar perfil › Privacidad, pon <b>«Detalles del juego»</b> en Público.</li>
+            <li>Pega aquí la URL de tu perfil (o tu SteamID) y la clave.</li>
+          </ol>
+          <form class="stform" id="stConnect">
+            <input id="stId" placeholder="steamcommunity.com/id/… o SteamID" autocomplete="off" autocapitalize="off" spellcheck="false"
+              aria-label="Tu perfil de Steam" maxlength="120" required>
+            <input id="stKey" placeholder="Clave de la Web API (32 caracteres)" autocomplete="off" autocapitalize="off" spellcheck="false"
+              aria-label="Tu clave de la Web API de Steam" maxlength="32" required>
+            <button class="btn primary">Conectar</button>
+          </form>
+          <p class="small muted">La clave se queda en tu Rebobina y no vuelve a salir de ahí, ni siquiera para el admin.</p>
+        </div>
+        <div class="actions left hidden" id="stActions"><button class="btn danger" id="stOff">Desconectar</button></div>
+      </div>
+
+      <div class="card">
+        <h2>📥 Subir un historial</h2>
+        <p>El ZIP de Spotify (sin descomprimir) o archivos <code>.json</code> de otra app. Solo se guardan canción, artista,
+          álbum, fecha y tiempo escuchado. Si subes el mismo archivo dos veces, no se duplica nada.</p>
+        <div class="seg" id="impSource" role="group" aria-label="Origen del archivo">
+          <button data-s="auto" class="on">Detectar solo</button>
+          <button data-s="spotify">Spotify</button>
+          <button data-s="offline">Otra app</button>
+        </div>
+        <label class="drop" id="drop" tabindex="0">
+          <span class="drop-icon">📦</span>
+          <b id="dropText">Toca para elegir el ZIP o los .json</b>
+          <span class="muted small">o arrástralos aquí</span>
+          <input type="file" id="file" accept=".zip,.json,application/zip,application/json" multiple hidden>
+        </label>
+        <div class="progress hidden" id="prog"><div class="bar"><i id="progBar"></i></div><span id="progText"></span></div>
+        <div class="actions"><button class="btn primary" id="importBtn" disabled>Importar</button></div>
+      </div>
+
+      <div class="card">
+        <h2>📤 Llevártelo a otra app</h2>
+        <p>Descarga tus escuchas con fecha en el formato del historial ampliado de Spotify: lo entienden la mayoría de
+          apps de estadísticas, y esta misma si la instalas en otro sitio.</p>
+        <div class="actions left"><button class="btn" id="exportBtn">⬇️ Descargar mis escuchas (.json)</button></div>
+      </div>
+      <div class="card">
+        <h2>🗑️ Lo que has importado</h2>
+        <ul class="imported" id="imported"></ul>
+      </div>
+
+      <div class="card hidden" id="accountCard">
+        <h2>🔑 Tu cuenta</h2>
+        <form class="pwform" id="pwForm">
+          <label>Contraseña actual<input type="password" id="pwOld" autocomplete="current-password" required></label>
+          <label>Contraseña nueva (8 o más)<input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
+          <button class="btn">Cambiar contraseña</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ADMIN -->
+    <section id="tab-admin" class="pane hidden">
+      <div class="card" id="settingsCard">
+        <h2>🔧 Ajustes</h2>
+        <div class="notice hidden" id="welcome"><b>¡Bienvenido a Rebobina!</b> Esto solo se hace una vez. Conecta las fuentes que
+          uses (todas son opcionales; sin ninguna también puedes subir tu archivo de Spotify en Fuentes).</div>
+        <form id="setForm" class="setform">
+          <h3>Dirección de Rebobina</h3>
+          <p class="small muted">La dirección con la que la abres en el navegador. De aquí sale la «Redirect URI» de Spotify.</p>
+          <label>Dirección<input id="cfg_REBOBINA_PUBLIC_URL" inputmode="url" autocomplete="off" placeholder="http://192.168.1.10:8080"></label>
+
+          <h3>Jellyfin</h3>
+          <ol class="steps small">
+            <li>En Jellyfin › Panel de control › <b>Claves API</b> › <b>+</b>, crea una clave (nombre: rebobina).</li>
+            <li>Dirección: la de Jellyfin vista <b>desde el contenedor</b>. Si van en el mismo Docker, el nombre del servicio
+              (p. ej. <code>http://jellyfin:8096</code>); si no, la IP del equipo (<code>http://192.168.1.10:8096</code>).
+              <code>localhost</code> no vale: dentro del contenedor es el propio contenedor.</li>
+            <li>Rebobina lee el «registro de actividad» de Jellyfin (hora y duración de cada canción). Jellyfin lo guarda 30
+              días: si vas a tener Rebobina apagado más tiempo, súbelo en Panel › Registro.</li>
+          </ol>
+          <label>Dirección de Jellyfin<input id="cfg_JELLYFIN_URL" inputmode="url" autocomplete="off" placeholder="http://jellyfin:8096"></label>
+          <label>Clave API de Jellyfin<input id="cfg_JELLYFIN_API_KEY" type="password" autocomplete="off"></label>
+
+          <h3>Spotify en directo (opcional)</h3>
+          <ol class="steps small">
+            <li>En <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com › Dashboard</a>
+              › <b>Create app</b>. Redirect URI: <code id="redirectUri"></code> · API: <b>Web API</b>.</li>
+            <li>Quien crea la app necesita Premium y solo la pueden usar él y 5 personas más (User Management).
+              Sin Premium, déjalo vacío: cada uno puede conectar Spotify gratis con ListenBrainz en Fuentes.</li>
+          </ol>
+          <label>Client ID<input id="cfg_SPOTIFY_CLIENT_ID" autocomplete="off"></label>
+          <label>Client Secret<input id="cfg_SPOTIFY_CLIENT_SECRET" type="password" autocomplete="off"></label>
+          <div class="actions left"><button class="btn primary">Guardar ajustes</button></div>
+          <p class="small muted">Las claves se guardan en tu Rebobina y no vuelven a enseñarse: un campo vacío deja la que había.</p>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>⚙️ Jellyfin</h2>
+        <div id="adminNoKey" class="notice hidden">Jellyfin aún no está conectado: ponlo en <b>Ajustes</b>, arriba.</div>
+        <p id="adminStatus" class="muted"></p>
+        <div class="actions left"><button class="btn" id="syncBtn">🔄 Sincronizar ahora</button></div>
+        <h3>¿De quién es cada usuario de Jellyfin?</h3>
+        <p class="muted small">Por defecto, el usuario de Jellyfin «Ana» va al usuario de Rebobina «ana». Si no se llaman igual,
+          escribe aquí el de Rebobina y pulsa Guardar: también se mueven sus escuchas ya guardadas.</p>
+        <div id="jfUsers" class="jfusers"></div>
+      </div>
+      <div class="card">
+        <h2>👥 Usuarios</h2>
+        <p class="small muted" id="usersHelp"></p>
+        <div id="usersList" class="userslist"></div>
+        <form class="userform hidden" id="userForm">
+          <h3>Añadir una persona o cambiarle la contraseña</h3>
+          <input id="nuName" placeholder="usuario" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Usuario" required>
+          <input id="nuPw" type="password" placeholder="contraseña (8 o más)" autocomplete="new-password" aria-label="Contraseña" minlength="8" required>
+          <button class="btn">Guardar</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Ficha de canción o artista -->
+  <dialog id="sheet" class="sheet" aria-labelledby="sheetName">
+    <div class="sheet-head">
+      <img id="sheetImg" alt="" width="96" height="96">
+      <div><p class="kicker" id="sheetKind"></p><h2 id="sheetName"></h2><p class="muted" id="sheetSub"></p></div>
+      <button class="btn small ghost" id="sheetClose" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="tiles small-tiles" id="sheetTiles"></div>
+    <h3>Mes a mes</h3><div class="bars" id="sheetMonths"></div>
+    <div id="sheetTracksBox"><h3>Sus canciones que más pusiste</h3><ol class="rank" id="sheetTracks"></ol></div>
+  </dialog>
+
+  <!-- Ver todos -->
+  <dialog id="allDialog" class="sheet" aria-labelledby="allTitle">
+    <div class="sheet-head no-img">
+      <div><p class="kicker" id="allKicker"></p><h2 id="allTitle"></h2></div>
+      <button class="btn small ghost" id="allClose" aria-label="Cerrar">✕</button>
+    </div>
+    <input id="allSearch" type="search" placeholder="Buscar…" aria-label="Buscar en la lista" autocomplete="off">
+    <ol class="rank" id="allList"></ol>
+  </dialog>
+
+  <!-- Playlist -->
+  <dialog id="plDialog" class="sheet small-sheet" aria-labelledby="plTitle">
+    <h2 id="plTitle">＋ Tu top del año como playlist</h2>
+    <p class="small">Una lista con tus 50 canciones más escuchadas del año. Si ya la habías creado, se rehace con lo último.</p>
+    <div class="actions left">
+      <button class="btn" id="plJellyfin">En Jellyfin</button>
+      <button class="btn sp" id="plSpotify">En Spotify</button>
+      <button class="btn ghost" id="plClose">Cancelar</button>
+    </div>
+    <p class="muted small" id="plMsg"></p>
+  </dialog>
+
+  <div id="stories" class="stories hidden" role="dialog" aria-modal="true" aria-label="Tus historias">
+    <div class="story-wrap">
+      <div class="story-bars" id="storyBars"></div>
+      <div class="story-stage" id="storyStage" title="Toca a la izquierda o a la derecha para cambiar; mantén para pausar">
+        <canvas id="storyCanvas" width="1080" height="1920"></canvas>
+      </div>
+      <div class="story-actions">
+        <button class="btn small" id="storyPrev" aria-label="Anterior">‹</button>
+        <button class="btn small primary" id="storyShare">Compartir esta</button>
+        <button class="btn small hidden" id="storyAll">Todas (PNG)</button>
+        <button class="btn small" id="storyVideo">🎬 Vídeo</button>
+        <button class="btn small" id="storyNext" aria-label="Siguiente">›</button>
+        <button class="btn small ghost" id="storyClose" aria-label="Cerrar">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+</body>
+</html>

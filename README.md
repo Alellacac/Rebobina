@@ -1,0 +1,63 @@
+# Rebobina
+
+Tu año en música, en tu casa. Junta lo que escuchas en **Jellyfin**, en **Spotify** (en directo, con tu archivo de
+Spotify o gratis a través de **ListenBrainz**) y lo que escuchas **sin conexión**, y te enseña tu resumen: canciones,
+artistas, álbumes, géneros, décadas, rachas, tu año día a día e historias 9:16 para compartir (imagen o vídeo).
+
+Tus datos se quedan en una carpeta tuya (`./data`): nada sale de tu máquina salvo las consultas a las fuentes que
+conectes.
+
+## Instalar
+
+Necesitas Docker con `docker compose`. Nada más: ni `.env` ni comandos de configuración.
+
+```bash
+git clone https://github.com/Alellacac/rebobina-docker.git rebobina && cd rebobina
+docker compose up -d
+```
+
+Abre `http://localhost:8080` (o la IP del equipo). La primera vez te pide crear la **cuenta de admin**; después te
+lleva a **Admin › Ajustes**, donde pones (si los usas) Jellyfin y Spotify, con los pasos para sacar cada clave. Cada
+persona conecta lo suyo (ListenBrainz, Spotify, Steam o su archivo de Spotify) en **Fuentes**.
+
+## Fuentes
+
+| Fuente | Qué hace falta | Qué trae |
+|---|---|---|
+| Archivo de Spotify | Pedir «Historial de reproducción ampliado» en spotify.com › Privacidad (tarda hasta 30 días) y subir el ZIP tal cual | Todo tu historial, con cuánto escuchaste cada canción |
+| ListenBrainz | Cuenta gratis en listenbrainz.org enlazada a Spotify; tu usuario en Fuentes | Lo que escuchas en Spotify desde ese día, sin Premium |
+| Spotify en directo | Una app en developer.spotify.com (Premium; tú y 5 personas más) | Tus últimas canciones cada 15 minutos |
+| Jellyfin | La dirección y una clave API (Admin › Ajustes) | Lo que escuchas en Jellyfin, también lo subido sin conexión |
+| Steam | Tu SteamID y tu clave de la Web API (Fuentes) | Horas por mes y juegos del año, desde el día que lo conectas |
+| Otras apps | Un JSON con fecha, canción y artista | Lo que sea |
+
+Cómo se calcula cada cosa y qué está probado: [docs/fuentes.md](docs/fuentes.md).
+
+## Usuarios
+
+- **Normal**: la primera cuenta es la del admin. El admin da de alta a los demás en **Admin › Usuarios** (usuario y
+  contraseña) y puede hacer admin a quien quiera.
+- **Detrás de tu servidor**: si ya tienes un servidor con login (Authelia, Authentik, un nginx con `auth_request`…), pon
+  en `.env` la cabecera con el nombre de usuario (`REBOBINA_TRUSTED_HEADER`, p. ej. `Remote-User`) y, si la hay, la que
+  marca a sus admins (`REBOBINA_TRUSTED_ADMIN_HEADER`, que debe valer `true`). Rebobina coge el usuario solo, sin
+  pantalla de login, y los admins de tu servidor lo son también aquí (además de los que elijas en la app).
+  Solo es seguro si nadie llega a Rebobina sin pasar por ese servidor.
+
+**Jellyfin**: cada usuario de Jellyfin va solo al usuario de Rebobina que se llama igual (sin mirar mayúsculas). Si no
+coinciden, el admin lo cambia en **Admin › Jellyfin**.
+
+## Copias y actualizar
+
+Haz copia de `./data` (SQLite, carátulas y tus ajustes). Para actualizar: `git pull && docker compose up -d --build`.
+
+## Desarrollo
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q tests
+DATA_DIR=./data uvicorn app.main:app --reload --port 8080
+```
+
+## Licencia
+
+Código: [Apache-2.0](LICENSE). Fuente Archivo: SIL Open Font License ([web/fonts/OFL.txt](web/fonts/OFL.txt)).

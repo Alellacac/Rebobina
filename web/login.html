@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover"/>
+  <meta name="theme-color" content="#0a0e18"/>
+  <title>Rebobina · Entrar</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .login{ max-width:420px; margin:12vh auto 0; padding:0 16px; }
+    .login form{ display:grid; gap:12px; }
+    .login label{ display:grid; gap:6px; font-size:14px; }
+    .login input{ min-height:44px; font-size:16px; }
+    .login h1{ font-size:32px; margin-bottom:4px; }
+  </style>
+</head>
+<body>
+  <main class="login">
+    <h1>Rebobina</h1>
+    <div class="card">
+      <h2 id="title">Entrar</h2>
+      <p class="muted" id="help">Escribe tu usuario y tu contraseña.</p>
+      <div class="notice hidden" id="err" role="alert"></div>
+      <form id="form">
+        <label>Usuario<input id="user" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="64"></label>
+        <label>Contraseña<input id="pw" type="password" autocomplete="current-password" required></label>
+        <label id="pw2Box" class="hidden">Repite la contraseña<input id="pw2" type="password" autocomplete="new-password"></label>
+        <button class="btn primary" id="go">Entrar</button>
+      </form>
+    </div>
+  </main>
+<script>
+const $ = (id) => document.getElementById(id);
+let setup = false;
+const post = (path, json) => fetch("api/auth/" + path, { method: "POST", credentials: "same-origin",
+  headers: { "Content-Type": "application/json" }, body: JSON.stringify(json) });
+fetch("api/auth/state").then((r) => r.json()).then((s) => {
+  if (s.mode === "trusted") { location.href = "./"; return; }
+  setup = s.needs_setup;
+  if (setup) {
+    $("title").textContent = "Crea tu cuenta de admin";
+    $("help").textContent = "Es la primera vez que se abre Rebobina. La cuenta que crees ahora será la del admin: con ella conectas las fuentes y das de alta a los demás.";
+    $("pw").autocomplete = "new-password"; $("pw").minLength = 8; $("pw2Box").classList.remove("hidden"); $("pw2").required = true;
+    $("go").textContent = "Crear y entrar";
+  }
+}).catch(() => { $("err").textContent = "Rebobina no responde. Prueba en un momento."; $("err").classList.remove("hidden"); });
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("err").classList.add("hidden");
+  if (setup && $("pw").value !== $("pw2").value) { $("err").textContent = "Las dos contraseñas no coinciden."; $("err").classList.remove("hidden"); return; }
+  $("go").disabled = true;
+  const body = { user: $("user").value.trim().toLowerCase(), password: $("pw").value };
+  if (setup) body.public_url = location.href.replace(/[?#].*$/, "").replace(/\/login\.html$/, "");
+  const r = await post(setup ? "setup" : "login", body).catch(() => null);
+  $("go").disabled = false;
+  if (r && r.ok) { location.href = "./"; return; }
+  const d = r ? await r.json().catch(() => ({})) : {};
+  $("err").textContent = d.detail || "Rebobina no responde. Prueba en un momento."; $("err").classList.remove("hidden");
+});
+</script>
+</body>
+</html>

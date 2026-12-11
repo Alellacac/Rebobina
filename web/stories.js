@@ -1,0 +1,341 @@
+// Historias de Rebobina: 1080×1920, colores planos, letra Archivo y formas que se mueven (como Rebobina).
+// Se ven animadas; se comparten como PNG (fotograma final) o como un vídeo con todas.
+(() => {
+const W = 1080, H = 1920, M = 90, MW = W - 2 * M, F = "Archivo, system-ui, sans-serif", DUR = 6000;
+const P = {
+  ink: { bg: "#000", fg: "#fff", ac: "#cdf564", a2: "#f573a0" },
+  lime: { bg: "#cdf564", fg: "#000", ac: "#4100f5", a2: "#f573a0" },
+  blue: { bg: "#4100f5", fg: "#fff", ac: "#f573a0", a2: "#cdf564" },
+  pink: { bg: "#f573a0", fg: "#000", ac: "#4100f5", a2: "#cdf564" },
+  orange: { bg: "#ff6437", fg: "#000", ac: "#fff", a2: "#4100f5" },
+  navy: { bg: "#1e3264", fg: "#fff", ac: "#ffc864", a2: "#f573a0" },
+  lilac: { bg: "#b49bff", fg: "#000", ac: "#1e3264", a2: "#cdf564" },
+  sand: { bg: "#ffc864", fg: "#000", ac: "#ff6437", a2: "#4100f5" },
+  mint: { bg: "#9cf0e1", fg: "#000", ac: "#4100f5", a2: "#ff6437" },
+  green: { bg: "#1ed760", fg: "#000", ac: "#000", a2: "#fff" },
+};
+const SRC = { jellyfin: ["Jellyfin", "#aa5cc3"], spotify: ["Spotify", "#1ed760"], offline: ["Sin conexión", "#ffc864"] };
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const nf = (n) => Number(n || 0).toLocaleString("es-ES");
+const pl = (n, a, b) => `${nf(n)} ${n === 1 ? a : b}`;
+const ease = (v) => 1 - Math.pow(1 - Math.max(0, Math.min(1, v)), 3);
+const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---- carátulas y fotos (mismo origen: el lienzo no queda «manchado» y se puede exportar) ----
+const ART = new Map();
+function art(kind, id) {
+  if (!id) return Promise.resolve(null);
+  const k = kind + id;
+  if (!ART.has(k)) ART.set(k, fetch(`/api/art/${kind}/${id}`, { credentials: "same-origin" }).then(async (r) => {
+    if (!r.ok) return null;
+    const src = r.headers.get("X-Art-Source"), img = new Image();
+    img.src = URL.createObjectURL(await r.blob());
+    await img.decode();
+    return { img, src };
+  }).catch(() => null));
+  return ART.get(k);
+}
+
+// ---- qué historias salen ----
+function build(w, year, who) {
+  const S = [], add = (k, pal, artSpec, els) => S.push({ k, ...pal, art: artSpec, els });
+  const yl = year === "all" ? "Desde siempre" : year;
+  const a1 = w.top_artists[0], t1 = w.top_tracks[0], al = w.top_albums[0];
+  add("intro", P.blue, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Tu música" : yl, count: false },
+    { t: "line", text: "Esto es lo que has escuchado en Jellyfin, Spotify y sin conexión. Todo junto." }]);
+  add("minutos", P.lime, "eq", [{ t: "kicker", text: "Has escuchado" }, { t: "big", text: w.minutes, count: true }, { t: "hero", text: "minutos" },
+    { t: "line", text: w.minutes >= 1440 ? `Son ${nf((w.minutes / 1440).toFixed(1))} días enteros de música.` : `Son ${pl(Math.round(w.minutes / 60), "hora", "horas")} de música.` }]);
+  if (w.listener) add("oyente", P.pink, { emoji: w.listener.emoji }, [{ t: "kicker", text: "Tu tipo de oyente" }, { t: "hero", text: w.listener.type },
+    { t: "line", text: w.listener.why }]);
+  if (a1) add("artista", P.orange, { kind: "a", id: a1.id, round: true, fallback: "number1" }, [{ t: "kicker", text: "Tu artista del año" },
+    { t: "hero", text: a1.artist }, { t: "line", text: `${nf(a1.minutes)} minutos · ${pl(a1.plays, "escucha", "escuchas")}` }]);
+  if (w.top_artists.length > 2) add("artistas", P.navy, null, [{ t: "kicker", text: "Tus artistas" },
+    { t: "list", items: w.top_artists.slice(0, 5).map((a) => ({ name: a.artist, sub: `${nf(a.minutes)} min`, kind: "a", id: a.id, round: true })) }]);
+  if (t1) add("cancion", P.lilac, { kind: "t", id: t1.id, fallback: "vinyl" }, [{ t: "kicker", text: "Tu canción del año" },
+    { t: "hero", text: t1.track }, { t: "line", text: t1.artist }, { t: "pill", text: `La pusiste ${pl(t1.plays, "vez", "veces")}` }]);
+  if (w.top_tracks.length > 2) add("canciones", P.ink, null, [{ t: "kicker", text: "Tus canciones" },
+    { t: "list", items: w.top_tracks.slice(0, 5).map((t) => ({ name: t.track, sub: t.artist, kind: "t", id: t.id })) }]);
+  if (al) add("album", P.sand, { kind: "t", id: al.id, fallback: "vinyl" }, [{ t: "kicker", text: "El álbum que más sonó" },
+    { t: "hero", text: al.album }, { t: "line", text: `${al.artist} · ${pl(al.plays, "escucha", "escuchas")}` }]);
+  if (w.genres?.length) add("generos", P.mint, "burst", [{ t: "kicker", text: "Tu género" }, { t: "hero", text: w.genres[0].genre },
+    { t: "chips", items: w.genres.slice(1, 6).map((g) => g.genre) }]);
+  if (w.decades?.length > 1) {
+    const top = w.decades.reduce((a, b) => (b.minutes > a.minutes ? b : a));
+    add("decadas", P.blue, null, [{ t: "kicker", text: "Tu década favorita" }, { t: "hero", text: `Los ${String(top.decade).slice(2)}` },
+      { t: "bars", values: w.decades.map((d) => d.minutes), labels: w.decades.map((d) => `${String(d.decade).slice(2)}s`), hi: w.decades.indexOf(top) }]);
+  }
+  const mx = Math.max(...w.months);
+  if (mx > 0 && year !== "all") add("mes", P.pink, null, [{ t: "kicker", text: "Tu mes con más música" }, { t: "hero", text: MESES[w.months.indexOf(mx)] },
+    { t: "line", text: `${nf(mx)} minutos` }, { t: "bars", values: w.months, labels: "EFMAMJJASOND".split(""), hi: w.months.indexOf(mx) }]);
+  const hx = Math.max(...w.hours);
+  if (hx > 0) {
+    const hi = w.hours.indexOf(hx), part = hi < 6 ? "de madrugada" : hi < 13 ? "por la mañana" : hi < 21 ? "por la tarde" : "por la noche";
+    add("hora", P.mint, null, [{ t: "kicker", text: "Lo tuyo es escuchar" }, { t: "hero", text: part }, { t: "line", text: `Tu hora punta: las ${hi}:00` },
+      { t: "bars", values: w.hours, labels: w.hours.map((_, i) => (i % 6 ? "" : String(i))), hi }]);
+  }
+  if (w.top_day) {
+    const d = new Date(w.top_day.day + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+    add("dia", P.orange, "burst", [{ t: "kicker", text: "Tu día con más música" }, { t: "hero", text: d }, { t: "line", text: `${nf(w.top_day.minutes)} minutos ese día` },
+      ...(w.streak?.days > 2 ? [{ t: "line", text: `Tu racha: ${pl(w.streak.days, "día", "días")} seguidos con música.` }] : []),
+      ...(w.repeat ? [{ t: "line", text: `Un día pusiste «${w.repeat.track}» ${w.repeat.plays} veces.`, o: 0.8 }] : [])]);
+  }
+  if (w.discoveries?.artists) add("descubrimientos", P.lime, "dots", [{ t: "kicker", text: "Este año descubriste" }, { t: "big", text: w.discoveries.artists, count: true },
+    { t: "hero", text: w.discoveries.artists === 1 ? "artista nuevo" : "artistas nuevos" },
+    ...(w.discoveries.top_new_artist ? [{ t: "line", text: `El que más te enganchó: ${w.discoveries.top_new_artist.artist}` }] : [])]);
+  const stot = Object.values(w.sources).reduce((a, b) => a + b, 0) || 1, srcs = Object.fromEntries(Object.entries(w.sources).filter(([, v]) => v / stot >= 0.01));
+  if (Object.keys(srcs).length > 1) add("fuentes", P.navy, null, [{ t: "kicker", text: "De dónde salió tu música" }, { t: "split", sources: srcs }]);
+  add("resumen", P.ink, null, [{ t: "summary", w, year: yl }]);
+  return S;
+}
+
+// ---- dibujo ----
+const font = (x, wt, s, wide) => { x.font = `${wt} ${s}px ${F}`; try { x.fontStretch = wide ? "expanded" : "normal"; } catch { /* Safari antiguo */ } };
+function fit(x, t, max) { t = String(t); if (x.measureText(t).width <= max) return t; while (t.length > 1 && x.measureText(t + "…").width > max) t = t.slice(0, -1); return t.trim() + "…"; }
+function wrap(x, t, max, lines) {
+  const w = String(t).split(/\s+/), out = []; let line = "";
+  for (let i = 0; i < w.length; i++) {
+    const test = line ? line + " " + w[i] : w[i];
+    if (x.measureText(test).width > max && line) { out.push(line); line = w[i]; if (out.length === lines - 1) { line = w.slice(i).join(" "); break; } } else line = test;
+  }
+  out.push(fit(x, line, max)); return out;
+}
+function hero(x, t, max, big = 150, small = 72, maxL = 3) {
+  for (let s = big; s >= small; s -= 6) { font(x, 900, s, 1); if (String(t).split(/\s+/).some((w) => x.measureText(w).width > max)) continue; const L = wrap(x, t, max, 9); if (L.length <= maxL) return { s, L }; }
+  font(x, 900, small, 1); return { s: small, L: wrap(x, t, max, maxL) };
+}
+const star = (x, cx, cy, r, n, inner = 0.62, rot = 0) => {
+  x.beginPath();
+  for (let i = 0; i < n * 2; i++) { const a = rot + (Math.PI * i) / n, rr = i % 2 ? r * inner : r; x[i ? "lineTo" : "moveTo"](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  x.closePath();
+};
+// Imagen de Spotify: entera y sin nada encima (lo piden sus normas); de Jellyfin, recortada al círculo si toca
+function pic(x, a, cx, cy, r, round) {
+  const { img, src } = a; x.save(); x.beginPath();
+  if (round && src !== "sp") x.arc(cx, cy, r, 0, 7); else x.roundRect(cx - r, cy - r, 2 * r, 2 * r, src === "sp" ? 8 : 28);
+  x.clip(); const s = Math.max((2 * r) / img.width, (2 * r) / img.height);
+  x.drawImage(img, cx - (img.width * s) / 2, cy - (img.height * s) / 2, img.width * s, img.height * s); x.restore();
+}
+function credit(x, s, a, xx, yy) { if (a?.src !== "sp") return; font(x, 700, 28); x.fillStyle = s.fg; x.globalAlpha = 0.7; x.fillText("Imagen: Spotify", xx, yy); x.globalAlpha = 1; }
+
+function drawArt(x, s, r, a, clock) {
+  const spec = s.art; if (!spec || r.h < 240) return;
+  const { bg, fg, ac, a2 } = s, cx = W / 2, cy = r.y + r.h / 2, R = Math.min(r.h / 2, W / 2 - 40), rot = clock * 0.35;
+  x.save(); x.beginPath(); x.rect(0, r.y, W, r.h); x.clip();
+  let kind = typeof spec === "string" ? spec : spec.emoji ? "emoji" : a ? "img" : spec.fallback;
+  if (kind === "img") {
+    const rr = Math.min(R * 0.9, 340);
+    x.fillStyle = a2; star(x, cx + rr * 0.55, cy + rr * 0.15, rr * 0.95, 12, 0.7, rot); x.fill();
+    pic(x, a, cx - rr * 0.12, cy, rr, spec.round); x.restore(); credit(x, s, a, cx - rr * 1.12, Math.min(cy + rr + 46, r.y + r.h - 6)); return;
+  }
+  if (kind === "emoji") {
+    x.fillStyle = a2; star(x, cx, cy, R * 0.95, 14, 0.72, rot); x.fill();
+    x.textAlign = "center"; x.textBaseline = "middle"; x.font = `${Math.round(R * 0.9)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+    x.fillText(spec.emoji, cx, cy + R * 0.05); x.textAlign = "left"; x.textBaseline = "alphabetic";
+  } else if (kind === "eq") {
+    const n = 13, bw = W / n;
+    for (let i = 0; i < n; i++) {
+      const t = (Math.sin(i * 1.7 + 1 + clock * 2.2) + Math.sin(i * 0.6 + clock * 1.3) * 0.8 + 2) / 3.8, hh = Math.max(40, r.h * (0.25 + 0.75 * t));
+      x.fillStyle = i === 8 ? a2 : ac; x.beginPath(); x.roundRect(i * bw + bw * 0.14, r.y + r.h - hh, bw * 0.72, hh + 40, bw * 0.36); x.fill();
+    }
+  } else if (kind === "rings") {
+    x.strokeStyle = ac; x.lineWidth = 10; const c0 = W * 0.72, c1 = cy + R * 0.25, base = Math.max(r.h, 520);
+    for (let i = 0; i < 10; i++) { x.globalAlpha = 1 - i * 0.08; x.beginPath(); x.arc(c0, c1, base * (1 - ((i * 0.1 + clock * 0.04) % 1)), 0, 7); x.stroke(); }
+    x.globalAlpha = 1; x.fillStyle = a2; x.beginPath(); x.arc(W * 0.22 + Math.sin(clock) * 20, r.y + Math.min(r.h * 0.4, 220), Math.min(R * 0.45, 150), 0, 7); x.fill();
+  } else if (kind === "burst") {
+    x.fillStyle = a2; x.beginPath(); x.arc(W * 0.3, cy + R * 0.15, R * 0.75, 0, 7); x.fill();
+    x.fillStyle = ac; star(x, W * 0.64, cy, R * 0.95, 12, 0.62, rot); x.fill();
+  } else if (kind === "dots") {
+    const n = 7, gap = W / n, rad = gap * 0.32; let k = 0;
+    for (let yy = r.y + gap / 2; yy < r.y + r.h; yy += gap) for (let i = 0; i < n; i++, k++) {
+      const hot = (k + Math.floor(clock * 2)) % 11 === 4; x.fillStyle = hot ? a2 : ac;
+      x.beginPath(); x.arc(gap / 2 + i * gap, yy, rad * (hot ? 1.25 : 1), 0, 7); x.fill();
+    }
+  } else if (kind === "vinyl") {
+    const rr = Math.max(R * 0.98, 260), c0 = W * 0.62; x.fillStyle = "#0b0b0b"; x.beginPath(); x.arc(c0, cy, rr, 0, 7); x.fill();
+    x.strokeStyle = "rgba(255,255,255,.13)"; x.lineWidth = 3; for (let i = 1; i < 9; i++) { x.beginPath(); x.arc(c0, cy, rr * (0.42 + i * 0.065), 0, 7); x.stroke(); }
+    x.fillStyle = ac; x.beginPath(); x.arc(c0, cy, rr * 0.36, rot, rot + Math.PI); x.fill(); x.fillStyle = a2; x.beginPath(); x.arc(c0, cy, rr * 0.36, rot + Math.PI, rot + 2 * Math.PI); x.fill();
+    x.fillStyle = bg; x.beginPath(); x.arc(c0, cy, rr * 0.05, 0, 7); x.fill();
+  } else if (kind === "number1") {
+    font(x, 900, Math.min(r.h * 1.05, 620), 1); x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 12; x.strokeStyle = ac;
+    x.strokeText("#1", cx, cy + r.h * 0.04); x.textBaseline = "alphabetic"; x.textAlign = "left";
+    x.fillStyle = a2; star(x, W * 0.82, r.y + Math.min(150, r.h * 0.3), Math.min(110, r.h * 0.25), 10, 0.62, rot); x.fill();
+  }
+  x.fillStyle = fg; x.restore();
+}
+
+// t: entrada (0 → 1); clock: segundos, para lo que gira. Los elementos entran escalonados.
+function draw(x, s, t, clock, imgs) {
+  x.textBaseline = "alphabetic"; x.fillStyle = s.bg; x.fillRect(0, 0, W, H);
+  const ops = []; let h = 0;
+  const block = (height, fn, gap = 0) => { ops.push([h, fn]); h += height + gap; };
+  for (const e of s.els) {
+    if (e.t === "kicker") { font(x, 700, 50); const L = wrap(x, e.text, MW, 2); block(L.length * 62, (y) => { font(x, 700, 50); L.forEach((l, i) => x.fillText(l, M, y + 48 + i * 62)); }, 26); }
+    else if (e.t === "big") {
+      const txt = e.count ? nf(e.text) : String(e.text); let fs = 360; do { font(x, 900, fs, 1); fs -= 8; } while (x.measureText(txt).width > MW && fs > 80); fs += 8;
+      block(fs * 0.78, (y, k) => { font(x, 900, fs, 1); x.fillText(e.count ? nf(Math.round(e.text * ease(k * 1.4))) : txt, M - fs * 0.04, y + fs * 0.76); }, 28);
+    } else if (e.t === "hero") { const { s: fs, L } = hero(x, e.text, MW); block(L.length * fs, (y) => { font(x, 900, fs, 1); L.forEach((l, i) => x.fillText(l, M, y + fs * 0.8 + i * fs)); }, 34); }
+    else if (e.t === "line") { font(x, 600, 46); const L = wrap(x, e.text, MW, 3); block(L.length * 58, (y) => { font(x, 600, 46); x.globalAlpha *= e.o || 1; L.forEach((l, i) => x.fillText(l, M, y + 44 + i * 58)); }, 16); }
+    else if (e.t === "pill") { font(x, 800, 42); const tw = Math.min(MW, x.measureText(e.text).width + 70); block(84, (y) => { x.beginPath(); x.roundRect(M, y + 6, tw, 76, 38); x.fill(); font(x, 800, 42); x.fillStyle = s.bg; x.fillText(fit(x, e.text, tw - 70), M + 35, y + 58); }, 20); }
+    else if (e.t === "chips") {
+      font(x, 800, 40); const rows = [[]]; let wx = 0;
+      for (const c of e.items) { const cw = Math.min(MW, x.measureText(c).width + 64); if (wx + cw > MW && rows.at(-1).length) { rows.push([]); wx = 0; } rows.at(-1).push([c, wx, cw]); wx += cw + 16; }
+      block(rows.length * 92, (y) => rows.forEach((row, ri) => row.forEach(([c, cx, cw]) => {
+        x.lineWidth = 4; x.strokeStyle = s.fg; x.beginPath(); x.roundRect(M + cx, y + ri * 92, cw, 76, 38); x.stroke(); font(x, 800, 40); x.fillText(fit(x, c, cw - 64), M + cx + 32, y + ri * 92 + 52);
+      })), 10);
+    } else if (e.t === "list") {
+      const rowH = 196, n = e.items.length;
+      block(n * rowH, (y, k) => e.items.forEach((it, i) => {
+        const a = ease(k * 2 - i * 0.18); if (a <= 0) return; const yy = y + i * rowH + (1 - a) * 40; x.save(); x.globalAlpha *= a;
+        font(x, 900, 80, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), M, yy + 110);
+        const im = imgs[it.kind + it.id], tx = M + 110 + (im ? 190 : 0), tw = W - M - tx;
+        if (im) { pic(x, im, M + 110 + 80, yy + 84, 80, it.round); }
+        x.fillStyle = s.fg; font(x, 800, 58); x.fillText(fit(x, it.name, tw), tx, yy + 82);
+        font(x, 500, 40); x.globalAlpha *= 0.75; x.fillText(fit(x, it.sub, tw), tx, yy + 136); x.restore();
+      }), 10);
+    } else if (e.t === "bars") {
+      block(540, (y, k) => {
+        const mx = Math.max(1, ...e.values), n = e.values.length, bw = MW / n, top = y + 10, bot = y + 460;
+        e.values.forEach((v, i) => {
+          const hh = Math.max(8, (bot - top) * (v / mx) * ease(k * 1.6 - i * 0.02)), bx = M + i * bw + bw * 0.12;
+          x.fillStyle = i === e.hi ? s.ac : s.fg; x.globalAlpha = i === e.hi ? 1 : 0.22; x.beginPath(); x.roundRect(bx, bot - hh, bw * 0.76, hh, Math.min(16, bw * 0.3)); x.fill(); x.globalAlpha = 1;
+          if (e.labels[i]) { x.fillStyle = s.fg; font(x, 700, n > 12 ? 34 : 40); x.textAlign = "center"; x.fillText(e.labels[i], bx + bw * 0.38, bot + 58); x.textAlign = "left"; }
+        });
+      }, 10);
+    } else if (e.t === "split") {
+      const ent = Object.entries(e.sources).sort((a, b) => b[1] - a[1]), tot = ent.reduce((a, [, v]) => a + v, 0) || 1;
+      block(ent.length * 330, (y, k) => ent.forEach(([src, v], i) => {
+        const [name, col] = SRC[src] || [src, s.ac], yy = y + i * 330, pc = Math.round((v / tot) * 100);
+        font(x, 900, 190, 1); x.fillStyle = s.fg; x.fillText(`${Math.round(pc * ease(k * 1.5))} %`, M - 6, yy + 170);
+        font(x, 800, 54); x.fillText(name, M, yy + 236);
+        x.globalAlpha = 0.2; x.beginPath(); x.roundRect(M, yy + 262, MW, 26, 13); x.fill(); x.globalAlpha = 1;
+        x.fillStyle = col; x.beginPath(); x.roundRect(M, yy + 262, Math.max(26, MW * (pc / 100) * ease(k * 1.5)), 26, 13); x.fill();
+        x.fillStyle = s.fg; x.globalAlpha = 0.8; font(x, 600, 40); x.fillText(`${nf(v)} minutos`, M, yy + 320); x.globalAlpha = 1;
+      }));
+    } else if (e.t === "summary") {
+      const w = e.w, a1 = w.top_artists[0], im = a1 && imgs["a" + a1.id];
+      block(1420, (y) => {
+        const lab = (t, xx, yy) => { x.globalAlpha = 0.65; x.fillStyle = s.fg; font(x, 800, 32); x.fillText(t.toUpperCase(), xx, yy); x.globalAlpha = 1; };
+        let tx = M; if (im) { pic(x, im, M + 150, y + 150, 150, true); tx = M + 350; }
+        lab(`Minutos · ${e.year}`, tx, y + 110); x.fillStyle = s.fg; font(x, 900, 150, 1); x.fillText(fit(x, nf(w.minutes), W - M - tx), tx - 6, y + 250);
+        x.globalAlpha = 0.25; x.fillRect(M, y + 330, MW, 4); x.globalAlpha = 1;
+        const col = (t, list, xx) => { lab(t, xx, y + 420); list.slice(0, 5).forEach((it, i) => { font(x, 900, 46, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), xx, y + 500 + i * 76); x.fillStyle = s.fg; font(x, 700, 44); x.fillText(fit(x, it, MW / 2 - 90), xx + 52, y + 500 + i * 76); }); };
+        col("Top artistas", w.top_artists.map((a) => a.artist), M); col("Top canciones", w.top_tracks.map((t) => t.track), M + MW / 2 + 20);
+        x.globalAlpha = 0.25; x.fillRect(M, y + 900, MW, 4); x.globalAlpha = 1;
+        const cells = [["Tipo de oyente", w.listener?.type || "—"], ["Escuchas", nf(w.plays)], ["Género top", w.genres?.[0]?.genre || "—"], ["Días con música", nf(w.days_count)]];
+        cells.forEach(([l, v], i) => { const xx = M + (i % 2) * (MW / 2 + 20), yy = y + 990 + Math.floor(i / 2) * 200; lab(l, xx, yy); font(x, 900, 62, 1); x.fillStyle = s.fg; x.fillText(fit(x, v, MW / 2 - 30), xx, yy + 78); });
+        if (im) credit(x, s, im, M, y + 345);
+      });
+    }
+  }
+  // El texto va abajo, como un póster; la ilustración llena el hueco de arriba
+  const top = 250, bottom = H - 210, center = s.k === "resumen" || !s.art, y0 = center ? top + Math.max(0, bottom - top - h) / 2 : Math.max(top, bottom - h);
+  if (!center) {
+    const spec = s.art, a = spec && spec.kind ? imgs[spec.kind + spec.id] : null, k = ease(t * 1.3);
+    x.save(); x.globalAlpha = k; x.translate(0, (1 - k) * -60); drawArt(x, s, { y: top - 40, h: y0 - top - 20 }, a, clock); x.restore();
+  }
+  ops.forEach(([o, fn], i) => {
+    const k = ease(t * 1.8 - i * 0.14); if (k <= 0) return;
+    x.save(); x.globalAlpha = k; x.fillStyle = s.fg; x.translate(0, (1 - k) * 50); fn(y0 + o, t); x.restore();
+  });
+  // Cabecera y marca
+  font(x, 800, 32); x.fillStyle = s.fg; x.globalAlpha = 0.85; x.fillText(fit(x, s.lab, MW), M, 130); x.globalAlpha = 1;
+  for (let i = 0; i < 4; i++) { const hh = 14 + ((i * 7 + 5) % 20); x.beginPath(); x.roundRect(M + i * 13, H - 82 - hh, 8, hh, 4); x.fill(); }
+  font(x, 900, 36, 1); x.fillText("Rebobina", M + 66, H - 83);
+}
+
+// ---- visor ----
+const $ = (id) => document.getElementById(id);
+const V = { slides: [], i: 0, t0: 0, paused: false, raf: 0, imgs: {} };
+const canvas = () => $("storyCanvas");
+
+async function preload(slides) {
+  const wanted = [];
+  for (const s of slides) {
+    if (s.art?.kind) wanted.push([s.art.kind, s.art.id]);
+    for (const e of s.els) { if (e.t === "list") e.items.forEach((it) => wanted.push([it.kind, it.id])); if (e.t === "summary" && e.w.top_artists[0]) wanted.push(["a", e.w.top_artists[0].id]); }
+  }
+  await Promise.all(wanted.map(async ([k, id]) => { const a = await art(k, id); if (a) V.imgs[k + id] = a; }));
+}
+function frame(now) {
+  const s = V.slides[V.i]; if (!s) return;
+  if (V.paused) V.t0 += now - (V.last || now);
+  V.last = now;
+  const el = now - V.t0, still = reduce();
+  draw(canvas().getContext("2d"), s, still ? 1 : el / 900, still ? 0 : now / 1000, V.imgs);
+  const bar = $("storyBars").children[V.i]?.firstChild; if (bar) bar.style.width = `${Math.min(100, (el / DUR) * 100)}%`;
+  if (el >= DUR && V.i < V.slides.length - 1 && !still) go(V.i + 1);
+  V.raf = requestAnimationFrame(frame);
+}
+function go(i) {
+  V.i = Math.max(0, Math.min(V.slides.length - 1, i)); V.t0 = performance.now();
+  [...$("storyBars").children].forEach((b, j) => { b.firstChild.style.width = j < V.i ? "100%" : "0"; });
+  $("storyAll").classList.toggle("hidden", V.i !== V.slides.length - 1 && !reduce());
+}
+async function open(w, year, who) {
+  V.slides = build(w, year, who); V.slides.forEach((s) => (s.lab = `${year === "all" ? "Desde siempre" : year} · ${who}`));
+  $("storyBars").innerHTML = V.slides.map(() => "<i><b></b></i>").join("");
+  const c = canvas(); c.width = W; c.height = H;
+  $("stories").classList.remove("hidden"); document.body.style.overflow = "hidden";
+  await Promise.all([document.fonts.load(`900 80px Archivo`), document.fonts.load(`700 40px Archivo`), preload(V.slides)]).catch(() => {});
+  go(0); cancelAnimationFrame(V.raf); V.raf = requestAnimationFrame(frame);
+}
+function close() { cancelAnimationFrame(V.raf); $("stories").classList.add("hidden"); document.body.style.overflow = ""; V.slides = []; }
+
+function still(i) { const c = document.createElement("canvas"); c.width = W; c.height = H; draw(c.getContext("2d"), V.slides[i], 1, 0, V.imgs); return c; }
+const blob = (c, type = "image/png") => new Promise((r) => c.toBlob(r, type));
+async function share(files, title) {
+  if (navigator.canShare?.({ files })) { try { await navigator.share({ files, title }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+}
+async function shareOne() { const s = V.slides[V.i]; await share([new File([await blob(still(V.i))], `rebobina-${s.k}.png`, { type: "image/png" })], "Rebobina"); }
+async function shareAll() {
+  const files = []; for (let i = 0; i < V.slides.length; i++) files.push(new File([await blob(still(i))], `rebobina-${i + 1}-${V.slides[i].k}.png`, { type: "image/png" }));
+  await share(files, "Rebobina");
+}
+// Vídeo: graba el lienzo mientras pasan todas las historias (3,5 s cada una). MP4 si el navegador sabe; si no, WebM.
+async function video(onProgress) {
+  const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => window.MediaRecorder?.isTypeSupported(t));
+  if (!type) throw new Error("Este navegador no sabe grabar vídeo. Prueba en Chrome o Safari actualizados.");
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 6_000_000 }), parts = [];
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const done = new Promise((r) => (rec.onstop = r)); rec.start(500);
+  const per = 3500, t0 = performance.now();
+  await new Promise((resolve) => {
+    const step = (now) => {
+      const el = now - t0, i = Math.floor(el / per);
+      if (i >= V.slides.length) return resolve();
+      draw(x, V.slides[i], ((el % per) / 900), now / 1000, V.imgs); onProgress?.(i + 1, V.slides.length);
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  rec.stop(); await done;
+  const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+  await share([new File([new Blob(parts, { type: type.split(";")[0] })], `rebobina.${ext}`, { type: type.split(";")[0] })], "Rebobina");
+}
+
+if (typeof document !== "undefined" && $("stories")) {
+  const stage = $("storyStage"); let held = 0, timer = 0;
+  stage.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; held = performance.now(); timer = setTimeout(() => (V.paused = true), 220); });
+  stage.addEventListener("pointerup", (e) => {
+    if (e.target.closest("button") || !held) return; clearTimeout(timer); const long = performance.now() - held > 220; held = 0; V.paused = false;
+    if (long) return; const r = stage.getBoundingClientRect(); go(V.i + (e.clientX - r.left < r.width * 0.3 ? -1 : 1));
+  });
+  stage.addEventListener("pointercancel", () => { clearTimeout(timer); held = 0; V.paused = false; });
+  $("storyClose").addEventListener("click", close);
+  $("storyPrev").addEventListener("click", () => go(V.i - 1));
+  $("storyNext").addEventListener("click", () => go(V.i + 1));
+  $("storyShare").addEventListener("click", shareOne);
+  $("storyAll").addEventListener("click", shareAll);
+  $("storyVideo").addEventListener("click", async () => {
+    const b = $("storyVideo"), label = b.textContent; b.disabled = true;
+    try { await video((i, n) => (b.textContent = `Grabando ${i}/${n}…`)); } catch (e) { alert(e.message); } finally { b.disabled = false; b.textContent = label; }
+  });
+  document.addEventListener("keydown", (e) => {
+    if ($("stories").classList.contains("hidden")) return;
+    if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(V.i + 1); } if (e.key === "ArrowLeft") go(V.i - 1); if (e.key === "Escape") close();
+  });
+}
+window.Stories = { open, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
+})();

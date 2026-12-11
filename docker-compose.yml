@@ -1,0 +1,19 @@
+# Rebobina: tu año en música. `docker compose up -d` y abre http://localhost:8080: lo demás se configura en la web.
+# No hace falta .env. Si quieres cambiar algo de aquí, crea uno a partir de .env.example.
+services:
+  rebobina:
+    build: .
+    container_name: rebobina
+    restart: unless-stopped
+    ports:
+      - "${REBOBINA_PORT:-8080}:8000"
+    volumes:
+      - ./data:/data          # base de datos y carátulas: haz copia de esta carpeta
+    environment:
+      TZ: ${TZ:-Europe/Madrid}
+      # Solo si Rebobina va detrás de un servidor con login propio (ver README › Detrás de tu servidor)
+      REBOBINA_TRUSTED_HEADER: ${REBOBINA_TRUSTED_HEADER:-}
+      REBOBINA_TRUSTED_ADMIN_HEADER: ${REBOBINA_TRUSTED_ADMIN_HEADER:-}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
