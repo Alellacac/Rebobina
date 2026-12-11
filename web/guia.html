@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover"/>
+  <meta name="theme-color" content="#0a0e18"/>
+  <title>Rebobina · Guía</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .guide{ max-width:860px; margin:0 auto; padding:24px 16px 60px; display:grid; gap:16px; }
+    .guide h1{ font-size:clamp(34px,7vw,56px); font-weight:900; font-stretch:115%; line-height:1; }
+    .guide h2{ margin-bottom:8px; }
+    .guide pre{ background:rgba(0,0,0,.45); border:1px solid var(--border); border-radius:12px; padding:12px 14px; overflow-x:auto; font-size:14px; }
+    .guide table{ width:100%; border-collapse:collapse; font-size:14px; }
+    .guide td,.guide th{ text-align:left; padding:8px 6px; border-bottom:1px solid var(--border); vertical-align:top; }
+    .guide .zones{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+    .guide .zones div{ border-radius:16px; padding:14px; color:#000; }
+    .guide ol,.guide ul{ padding-left:20px; display:grid; gap:6px; }
+    .guide .top-links{ display:flex; gap:10px; flex-wrap:wrap; }
+  </style>
+</head>
+<body data-zone="wrap">
+  <main class="guide">
+    <div class="top-links"><a class="btn small" href="./">← Volver a Rebobina</a></div>
+    <h1>Rebobina</h1>
+    <p class="muted">Tu año en música, juegos, salud y servidor, en tu casa. Esta guía explica cómo instalarlo y qué necesitas
+      para cada pestaña.</p>
+
+    <div class="card">
+      <h2>✨ Qué es</h2>
+      <p>Rebobina junta lo que escuchas, juegas, duermes y andas, y te lo enseña como un resumen del año, con gráficas e
+        historias para compartir (imagen o vídeo). Todo se guarda en una carpeta tuya: nada sale de tu máquina salvo las
+        consultas a las fuentes que conectes.</p>
+      <div class="zones" style="margin-top:12px">
+        <div style="background:var(--lime)"><b>🎧 Música</b><br>Jellyfin, Spotify (en directo, archivo o ListenBrainz) y otras apps.</div>
+        <div style="background:var(--sand)"><b>🎮 Juegos</b><br>Tus horas de Steam por semana y mes.</div>
+        <div style="background:#b49bff"><b>❤️ Salud</b><br>Sueño, pasos y pulso en reposo de tu reloj.</div>
+        <div style="background:var(--orange)"><b>🛠️ Taller</b><br>Los encargos que hace un servicio por ti.</div>
+        <div style="background:var(--mint)"><b>🖥️ Servidor</b><br>RAM, CPU, contenedores y discos (solo admins).</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🧰 Qué necesitas</h2>
+      <ul>
+        <li>Un equipo con <b>Docker</b> y <code>docker compose</code> (Linux, Windows con Docker Desktop o un NAS). Con 200 MB de RAM va sobrado.</li>
+        <li>Nada más para empezar: ni archivo <code>.env</code> ni comandos de configuración. Todo lo demás se pone desde la web.</li>
+        <li>Opcional, según lo que quieras ver: un servidor <b>Jellyfin</b>, una cuenta de <b>Spotify</b> o <b>ListenBrainz</b>, una cuenta de
+          <b>Steam</b>, un reloj con <b>Mi Fitness</b> (o Health Connect en Android).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>🚀 Instalar</h2>
+      <pre>git clone https://github.com/Alellacac/rebobina.git
+cd rebobina
+docker compose up -d</pre>
+      <ol>
+        <li>Abre <code>http://localhost:8080</code> (o la IP del equipo y el puerto 8080).</li>
+        <li>La primera vez te pide crear la <b>cuenta de admin</b>.</li>
+        <li>Te lleva a <b>Admin › Ajustes</b>: pon la dirección de Rebobina y, si los usas, Jellyfin y Spotify. Cada campo explica de dónde sale la clave.</li>
+        <li>En <b>Admin › Usuarios</b> crea las cuentas de los demás.</li>
+      </ol>
+      <p class="small muted">¿Otro puerto? Arráncalo con <code>REBOBINA_PORT=9000 docker compose up -d</code>.</p>
+    </div>
+
+    <div class="card">
+      <h2>🔌 Qué pone cada uno</h2>
+      <table>
+        <tr><th>Pestaña</th><th>Dónde se configura</th><th>Qué hace falta</th></tr>
+        <tr><td>🎧 Música</td><td>Fuentes</td><td>Conectar Spotify o ListenBrainz, o subir tu archivo de Spotify (el ZIP tal cual). Jellyfin lo conecta el admin.</td></tr>
+        <tr><td>🎮 Juegos</td><td>La propia pestaña</td><td>Tu perfil de Steam y tu clave de la Web API (gratis). Las horas cuentan desde el día en que lo conectas.</td></tr>
+        <tr><td>❤️ Salud</td><td>La propia pestaña</td><td>La copia de tus datos de Mi Fitness (account.xiaomi.com › Privacidad › Gestionar tus datos) o de Health Connect. Se sube el ZIP con su contraseña.</td></tr>
+        <tr><td>🛠️ Taller</td><td>Admin › Ajustes</td><td>Una dirección que devuelva tus encargos en JSON (formato en <code>docs/fuentes.md</code>). Solo la ve su dueño.</td></tr>
+        <tr><td>🖥️ Servidor</td><td>Admin › Ajustes</td><td>Una dirección que devuelva el estado del servidor en JSON. Solo la ven los admins.</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>🔄 Actualizar y copias</h2>
+      <pre>cd rebobina
+git pull
+docker compose up -d --build</pre>
+      <p>Todos tus datos están en la carpeta <code>./data</code> (una base de datos SQLite y las carátulas). Para hacer una copia,
+        copia esa carpeta; para pasar Rebobina a otro equipo, llévatela junto al resto.</p>
+    </div>
+
+    <div class="card">
+      <h2>🏠 Detrás de tu propio servidor</h2>
+      <p>Si ya tienes un login (por ejemplo, un nginx con su propio inicio de sesión), Rebobina puede fiarse de él en vez de pedir
+        contraseña: pon <code>REBOBINA_TRUSTED_HEADER</code> con el nombre de la cabecera que lleva el usuario y, si quieres,
+        <code>REBOBINA_TRUSTED_ADMIN_HEADER</code> con la que vale <code>true</code> para los admins.</p>
+      <p class="notice">En ese modo, <b>no publiques el puerto del contenedor</b>: solo se debe llegar a Rebobina a través de tu proxy,
+        que es quien pone esas cabeceras.</p>
+    </div>
+
+    <div class="card">
+      <h2>❓ Si algo falla</h2>
+      <ul>
+        <li><b>Jellyfin no conecta</b>: la dirección tiene que ser la que se ve desde el contenedor (<code>http://jellyfin:8096</code> si van en el mismo Docker; si no, la IP del equipo). <code>localhost</code> no vale.</li>
+        <li><b>Steam no da horas</b>: en tu perfil › Privacidad, «Detalles del juego» tiene que estar en Público. El primer día solo es el punto de partida.</li>
+        <li><b>La copia de Mi Fitness no carga</b>: escribe la contraseña tal cual viene en el correo. Si dice que no encuentra noches, te dice qué datos trae el archivo.</li>
+        <li><b>Ver qué pasa</b>: <code>docker compose logs -f</code>.</li>
+      </ul>
+    </div>
+  </main>
+</body>
+</html>

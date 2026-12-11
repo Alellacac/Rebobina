@@ -8,12 +8,27 @@ Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
 
 - **Música**: lo de arriba.
 - **Juegos**: tus horas de Steam por semana y mes, tus juegos y tus récords.
-- **Sueño**: lo que exporta tu reloj (Mi Fitness, Health Connect o un CSV): horas por noche, a qué hora te acuestas,
-  fases, rachas y fin de semana frente a entre semana.
+- **Salud**: lo que exporta tu reloj (la copia de Mi Fitness tal cual, Health Connect o un CSV): sueño (horas, a qué
+  hora te acuestas, fases, rachas), pasos y pulso en reposo.
 - **Taller**: si tienes un servicio que hace encargos por ti, cuántos, de qué tipo, cuánto tardan y cuántas horas
   estuvo encendido el equipo que los hace (solo lo ve su dueño).
 - **Servidor** (solo admins): RAM, CPU, temperatura, los contenedores y procesos que más memoria gastan y cómo se
   llenan los discos, con un año de historial.
+
+![Pestaña Música](docs/capturas/musica.jpg)
+
+<details><summary>Más capturas: historias, móvil, Juegos, Salud, Taller y Servidor</summary>
+
+![Historias 9:16 para compartir](docs/capturas/historias.jpg)
+![En el móvil](docs/capturas/movil.jpg)
+![Juegos](docs/capturas/juegos.jpg)
+![Salud](docs/capturas/salud.jpg)
+![Taller](docs/capturas/taller.jpg)
+![Servidor](docs/capturas/servidor.jpg)
+
+</details>
+
+Las capturas usan datos inventados. Dentro de la app, **❓ Guía** explica qué necesitas y cómo instalarla.
 
 Tus datos se quedan en una carpeta tuya (`./data`): nada sale de tu máquina salvo las consultas a las fuentes que
 conectes.
