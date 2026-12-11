@@ -25,6 +25,9 @@
   <nav class="tabs" id="tabs" aria-label="Secciones">
     <button class="tab on" data-tab="wrap"><span>🎧</span>Música</button>
     <button class="tab" data-tab="juegos"><span>🎮</span>Juegos</button>
+    <button class="tab" data-tab="sueno"><span>🌙</span>Sueño</button>
+    <button class="tab hidden" data-tab="taller" id="tallerTab"><span>🛠️</span>Taller</button>
+    <button class="tab hidden" data-tab="servidor" id="servidorTab"><span>🖥️</span>Servidor</button>
     <button class="tab" data-tab="recent"><span>🕒</span>Historial</button>
     <button class="tab" data-tab="fuentes"><span>🔌</span>Fuentes</button>
     <button class="tab hidden" data-tab="admin" id="adminTab"><span>⚙️</span>Admin</button>
@@ -129,7 +132,7 @@
 
     <!-- HISTORIAL -->
     <section id="tab-juegos" class="pane hidden">
-      <div class="filters"><label><span>Año</span><select id="gyear"></select></label></div>
+      <div class="filters"><label><span>Año</span><select id="gyear" class="yearsel"></select></label></div>
       <div class="card hidden" id="gamesOff">
         <h2>🎮 Conecta Steam</h2>
         <p>Rebobina apunta cada día las horas de tus juegos de Steam. Conéctalo en <b>Fuentes</b> y desde mañana verás aquí tus horas, semanas y juegos.</p>
@@ -141,6 +144,7 @@
             <p class="kicker" id="gKicker"></p>
             <p class="cover-big"><b id="gHours">0</b><span>horas jugando</span></p>
             <p id="gSince"></p>
+            <div class="cover-actions"><button class="btn play" data-story="games">▶ Ver tus historias</button></div>
           </div>
         </div>
         <div class="tiles" id="gTiles"></div>
@@ -148,6 +152,105 @@
         <div class="grid2">
           <div class="card"><h2>🗓️ Horas por mes</h2><div class="bars" id="gMonths"></div></div>
           <div class="card"><h2>🏆 Los que más</h2><ol class="rank games" id="gTop"></ol></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-sueno" class="pane hidden">
+      <div class="filters"><label><span>Año</span><select id="syear" class="yearsel"></select></label></div>
+      <div id="sleepBody" class="hidden">
+        <div class="cover cover-sleep">
+          <div class="cover-text">
+            <p class="kicker" id="sKicker"></p>
+            <p class="cover-big"><b id="sAvg">0</b><span>de media cada noche</span></p>
+            <p id="sSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="sleep">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="sTiles"></div>
+        <div class="card hidden" id="sStagesCard"><h2>🧠 Cómo duermes</h2><div class="stack" id="sStages"></div><ul class="legend" id="sStagesLeg"></ul></div>
+        <div class="card"><h2>🗓️ Tus últimas noches</h2><div class="bars nights" id="sLast"></div><p class="small muted">Horas por noche; en verde, las de 7 horas o más.</p></div>
+        <div class="grid2">
+          <div class="card" id="sMonthsCard"><h2>📅 Horas por mes</h2><div class="bars" id="sMonths"></div></div>
+          <div class="card"><h2>📆 Según el día</h2><div class="bars" id="sWeek"></div></div>
+        </div>
+        <div class="card"><h2>🛏️ A qué hora te acuestas</h2><div class="bars" id="sBed"></div></div>
+      </div>
+      <div class="card" id="sleepUp">
+        <h2>🌙 Sube tus datos de sueño</h2>
+        <p>Rebobina no se conecta a la nube de tu reloj: subes el archivo que exportas y se queda aquí. Puedes subirlo las veces
+          que quieras; las noches repetidas no se duplican.</p>
+        <details><summary><b>Xiaomi (Mi Fitness)</b></summary><ol class="steps small">
+          <li>Entra en <a href="https://account.xiaomi.com/" target="_blank" rel="noopener">account.xiaomi.com</a> › <b>Privacidad</b> ›
+            <b>Gestionar tus datos</b> › <b>Mi Fitness</b> › <b>Descargar</b>. Te llega un correo con el enlace.</li>
+          <li>Si el ZIP pide contraseña (viene en el correo), descomprímelo y sube los archivos <b>.csv</b>. Si no, sube el ZIP tal cual.</li>
+        </ol></details>
+        <details><summary><b>Android (Health Connect)</b></summary><ol class="steps small">
+          <li>Haz que Mi Fitness (o tu app del reloj) escriba en Health Connect.</li>
+          <li>Ajustes › Seguridad y privacidad › Privacidad › <b>Health Connect</b> › <b>Exportar datos</b> (o Copia de seguridad). Sube el ZIP que sale.</li>
+        </ol></details>
+        <details><summary><b>Un CSV tuyo</b></summary><p class="small">Columnas <code>inicio</code> y <code>fin</code> (fecha y hora) y, si las
+          tienes, <code>profundo</code>, <code>ligero</code>, <code>rem</code> y <code>despierto</code> en minutos.</p></details>
+        <label class="drop" id="sleepDrop" tabindex="0">
+          <span class="drop-icon">🌙</span><b>Toca para elegir el archivo</b><span class="muted small">ZIP, CSV, JSON o .db</span>
+          <input type="file" id="sleepFile" accept=".zip,.csv,.json,.db,.sqlite" multiple hidden>
+        </label>
+        <div class="actions left"><button class="btn small danger hidden" id="sleepDel">Borrar mis datos de sueño</button></div>
+      </div>
+    </section>
+
+    <section id="tab-taller" class="pane hidden">
+      <div class="filters"><label><span>Año</span><select id="tyear" class="yearsel"></select></label></div>
+      <div class="card hidden" id="tasksOff"><h2>🛠️ Aún no hay encargos</h2><p>En cuanto mandes alguno al taller aparecerá aquí (se lee cada 5 minutos).</p><p class="small muted" id="tasksErr"></p></div>
+      <div id="tasksBody" class="hidden">
+        <div class="cover cover-tasks">
+          <div class="cover-text">
+            <p class="kicker" id="tKicker"></p>
+            <p class="cover-big"><b id="tTotal">0</b><span>encargos</span></p>
+            <p id="tSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="tasks">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="tTiles"></div>
+        <div class="grid2">
+          <div class="card"><h2>🧩 De qué tipo</h2><div class="meters" id="tKinds"></div></div>
+          <div class="card"><h2>📍 Cómo acabaron</h2><div class="meters" id="tStates"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="card" id="tMonthsCard"><h2>📅 Encargos por mes</h2><div class="bars" id="tMonths"></div></div>
+          <div class="card"><h2>⏰ A qué hora los mandas</h2><div class="bars hours" id="tHours"></div></div>
+        </div>
+        <div class="card" id="tPcCard"><h2>💡 Horas con el PC encendido</h2><div class="bars" id="tPc"></div></div>
+        <div class="card"><h2>🕒 Los últimos</h2><ul class="tasklist" id="tRecent"></ul></div>
+      </div>
+    </section>
+
+    <section id="tab-servidor" class="pane hidden">
+      <div class="filters">
+        <div class="seg" id="srvDays" role="group" aria-label="Periodo">
+          <button data-s="1">24 h</button><button data-s="7" class="on">7 días</button><button data-s="30">30 días</button><button data-s="365">1 año</button>
+        </div>
+      </div>
+      <div class="card hidden" id="srvOff"><h2>🖥️ Aún no hay datos del servidor</h2><p>Rebobina apunta cómo está el servidor cada 5 minutos: vuelve en un rato.</p><p class="small muted" id="srvErr"></p></div>
+      <div id="srvBody" class="hidden">
+        <div class="cover cover-srv">
+          <div class="cover-text">
+            <p class="kicker" id="vKicker"></p>
+            <p class="cover-big"><b id="vMem">0</b><span>de RAM usada de media</span></p>
+            <p id="vSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="server">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="vTiles"></div>
+        <div class="card"><h2>📈 RAM a lo largo del tiempo</h2><div class="bars series" id="vSeries"></div><p class="small muted" id="vSeriesNote"></p></div>
+        <div class="card"><h2>⏰ RAM según la hora</h2><div class="bars hours" id="vHours"></div></div>
+        <div class="grid2">
+          <div class="card"><h2>📦 Los contenedores que más RAM gastan</h2><div class="meters" id="vCts"></div></div>
+          <div class="card"><h2>⚙️ Los procesos que más RAM gastan</h2><div class="meters" id="vProcs"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><h2>🔴 Ahora mismo</h2><div class="meters" id="vNow"></div></div>
+          <div class="card"><h2>💽 Discos</h2><div class="disks" id="vDisks"></div></div>
         </div>
       </div>
     </section>
@@ -315,6 +418,14 @@
           </ol>
           <label>Client ID<input id="cfg_SPOTIFY_CLIENT_ID" autocomplete="off"></label>
           <label>Client Secret<input id="cfg_SPOTIFY_CLIENT_SECRET" type="password" autocomplete="off"></label>
+          <h3>Encargos y servidor (opcional)</h3>
+          <p class="small muted">Dos direcciones que devuelven JSON (el formato está en docs/fuentes.md). La de encargos es de una sola
+            persona: su pestaña Taller solo la ve ella. La del servidor solo la ven los admins.</p>
+          <label>Dirección de los encargos<input id="cfg_REBOBINA_TASKS_URL" inputmode="url" autocomplete="off" placeholder="http://taller:8000/encargos"></label>
+          <label>Clave de los encargos<input id="cfg_REBOBINA_TASKS_TOKEN" type="password" autocomplete="off"></label>
+          <label>De quién son los encargos (usuario de Rebobina)<input id="cfg_REBOBINA_TASKS_USER" autocomplete="off"></label>
+          <label>Dirección del estado del servidor<input id="cfg_REBOBINA_SERVER_URL" inputmode="url" autocomplete="off" placeholder="http://monitor:8000/snapshot"></label>
+          <label>Clave del servidor<input id="cfg_REBOBINA_SERVER_TOKEN" type="password" autocomplete="off"></label>
           <div class="actions left"><button class="btn primary">Guardar ajustes</button></div>
           <p class="small muted">Las claves se guardan en tu Rebobina y no vuelven a enseñarse: un campo vacío deja la que había.</p>
         </form>

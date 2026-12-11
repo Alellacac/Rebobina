@@ -28,7 +28,16 @@ from urllib.parse import unquote
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Request
 
-from . import main as M
+import importlib
+
+
+class _Main:
+    """main importa este módulo al final; se lee main cuando se usa, así se puede importar en cualquier orden."""
+    def __getattr__(self, name: str) -> Any:
+        return getattr(importlib.import_module(f"{__package__}.main"), name)
+
+
+M = _Main()
 
 router = APIRouter()
 MAX_UPLOAD = 60 * 1024 * 1024
@@ -396,9 +405,9 @@ def sleep_status(year: str = "all", user: str | None = None, x_auth_user: str | 
 KINDS = [  # (tipo, palabras): el primero que encaja
     ("Vídeo", ("vídeo", "video", "clip", "montaje", "render", "youtube", "obs", "premiere", "davinci", "subtítulo", "subtitulo")),
     ("Presentación", ("powerpoint", "ppt", "diapositiva", "presentación", "presentacion", "slides")),
+    ("Código", ("código", "codigo", "script", "programa", "python", "repo", "bug", "compila", "test", "github")),
     ("Diseño", ("canva", "diseño", "diseno", "logo", "miniatura", "póster", "poster", "imagen", "foto", "cartel")),
     ("Música", ("canción", "cancion", "música", "musica", "songscanner", "audio", "mp3", "playlist")),
-    ("Código", ("código", "codigo", "script", "programa", "python", "repo", "bug", "compila", "test", "github")),
     ("Documentos", ("documento", "word", "pdf", "resumen", "informe", "excel", "hoja", "tfg", "apuntes", "traduce")),
     ("Sistema", ("windows", "instala", "actualiza", "disco", "limpia", "versión", "version", "driver", "copia", "backup")),
     ("Búsqueda", ("busca", "investiga", "compara", "precio", "averigua", "mira", "qué es", "que es")),
@@ -511,9 +520,12 @@ def poll_server(now: float) -> None:
         for d in s.get("disks") or []:
             if d.get("label") and d.get("total"):
                 c.execute("INSERT OR REPLACE INTO srv_disk VALUES (?,?,?,?)", (ts, str(d["label"])[:60], d.get("used"), d.get("total")))
-        old = ts - KEEP_DAYS * 86400
+        old, month = ts - KEEP_DAYS * 86400, ts - 30 * 86400
         for t in ("srv", "srv_ct", "srv_proc", "srv_disk", "pc_up"):
             c.execute(f"DELETE FROM {t} WHERE ts < ?", (old,))
+            if t != "pc_up":
+                # shortcut: pasado un mes queda una lectura por hora (la vista de un año pesa más el último mes); si hace falta exactitud, guardar medias por hora
+                c.execute(f"DELETE FROM {t} WHERE ts < ? AND ts % 3600 >= 300", (month,))
     status["server"] = M.fmt_ts(now)
 
 

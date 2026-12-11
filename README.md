@@ -4,6 +4,17 @@ Tu año en música, en tu casa. Junta lo que escuchas en **Jellyfin**, en **Spot
 Spotify o gratis a través de **ListenBrainz**) y lo que escuchas **sin conexión**, y te enseña tu resumen: canciones,
 artistas, álbumes, géneros, décadas, rachas, tu año día a día e historias 9:16 para compartir (imagen o vídeo).
 
+Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
+
+- **Música**: lo de arriba.
+- **Juegos**: tus horas de Steam por semana y mes, tus juegos y tus récords.
+- **Sueño**: lo que exporta tu reloj (Mi Fitness, Health Connect o un CSV): horas por noche, a qué hora te acuestas,
+  fases, rachas y fin de semana frente a entre semana.
+- **Taller**: si tienes un servicio que hace encargos por ti, cuántos, de qué tipo, cuánto tardan y cuántas horas
+  estuvo encendido el equipo que los hace (solo lo ve su dueño).
+- **Servidor** (solo admins): RAM, CPU, temperatura, los contenedores y procesos que más memoria gastan y cómo se
+  llenan los discos, con un año de historial.
+
 Tus datos se quedan en una carpeta tuya (`./data`): nada sale de tu máquina salvo las consultas a las fuentes que
 conectes.
 
@@ -30,6 +41,9 @@ persona conecta lo suyo (ListenBrainz, Spotify, Steam o su archivo de Spotify) e
 | Jellyfin | La dirección y una clave API (Admin › Ajustes) | Lo que escuchas en Jellyfin, también lo subido sin conexión |
 | Steam | Tu SteamID y tu clave de la Web API (Fuentes) | Horas por mes y juegos del año, desde el día que lo conectas |
 | Otras apps | Un JSON con fecha, canción y artista | Lo que sea |
+| Sueño | Subir el archivo de tu reloj en la pestaña Sueño | Noches, horario, fases y rachas |
+| Encargos | Una dirección que devuelva tus encargos en JSON (Admin › Ajustes) | La pestaña Taller |
+| Servidor | Una dirección que devuelva el estado del servidor en JSON (Admin › Ajustes) | La pestaña Servidor |
 
 Cómo se calcula cada cosa y qué está probado: [docs/fuentes.md](docs/fuentes.md).
 

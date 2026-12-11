@@ -175,3 +175,54 @@ año en curso; en otro mes, el anterior. Una vez al año.
   Jellyfin borre las antiguas no se pierde nada.
 - Si Rebobina va a estar parado más de 30 días, sube «Días de retención del registro de actividad» en
   Jellyfin › Panel › Registro (si no, de ese hueco solo quedan los contadores).
+
+## 8. Sueño, encargos y servidor
+
+### Sueño (pestaña Sueño, cada uno lo suyo)
+
+Se sube un archivo; Rebobina lo lee aquí y guarda solo las noches (inicio, fin, fases y puntuación). Una noche que se
+solapa más de la mitad con otra ya guardada es la misma: se queda la que trae fases. Lo que dura menos de 3 horas y
+empieza entre las 9 y las 20 h cuenta como siesta. La noche es del día en que te despiertas.
+
+- **Mi Fitness (Xiaomi)**: account.xiaomi.com › Privacidad › Gestionar tus datos › Mi Fitness › Descargar. Se leen
+  los CSV con columnas `Key` y `Value`: las filas cuya `Key` contiene `sleep` llevan un JSON del que se toman inicio
+  (`bedtime`, `start_time`…), fin (`wake_up_time`, `end_time`…), fases (claves con `deep`, `light`, `rem`, `awake`) y
+  puntuación (`sleep_score`). Las fases pueden venir en segundos o minutos: se nota porque en segundos suman mucho más
+  que la noche. **Sin probar con una exportación real**: los nombres salen de exportaciones parecidas; si tu archivo
+  trae otros, se añaden.
+- **Health Connect (Android)**: la copia exportada (ZIP con una base de datos SQLite). Se busca una tabla con
+  `sleep_session` en el nombre y columnas `start_time` y `end_time`, y otra con `sleep_stage` para las fases (tipos
+  de Health Connect: 4 ligero, 5 profundo, 6 REM, 1/3/7 despierto). **Sin probar con una copia real.**
+- **CSV propio**: columnas `inicio` y `fin` (o `start`/`end`) y, si las tienes, `profundo`, `ligero`, `rem` y
+  `despierto` en minutos.
+- Un ZIP con contraseña no se puede abrir: descomprímelo y sube los archivos de dentro.
+
+### Encargos (REBOBINA_TASKS_URL, REBOBINA_TASKS_TOKEN, REBOBINA_TASKS_USER)
+
+Cada 5 minutos se lee la dirección. El token va en `Authorization: Bearer` y en `X-Internal-Token`. Respuesta:
+
+```json
+{"jobs": [{"id": 1, "created": 1765400000, "started": 1765400010, "finished": 1765401800,
+           "dest": "pc", "text": "Edita el vídeo de ayer", "state": "hecho"}],
+ "pc": {"awake": true}}
+```
+
+Fechas en segundos (o milisegundos). `state`: `hecho`, `fallido`, `cancelado`, `pendiente` o `en_marcha`. El tipo
+(Vídeo, Presentación, Código…) sale de palabras del texto, o de `kind` si lo mandas. Las horas encendido se cuentan
+con `pc.awake` en cada lectura (5 minutos cada una). Los encargos son de `REBOBINA_TASKS_USER` y solo los ve esa persona.
+
+### Servidor (REBOBINA_SERVER_URL, REBOBINA_SERVER_TOKEN)
+
+Cada 5 minutos se lee la dirección (mismo token). Se usa esto de la respuesta (lo que falte se queda vacío):
+
+```json
+{"memory": {"total": 17179869184, "used": 8589934592}, "swap": {"used": 0},
+ "cpu": {"percent": 12.5, "load": [0.8, 0.7, 0.6]}, "uptime_seconds": 86400, "temps": [{"current": 48}],
+ "processes": [{"name": "java", "mem": 2147483648}],
+ "containers": [{"name": "jellyfin", "mem_bytes": 1073741824, "cpu_percent": 3.1, "state": "running"}],
+ "disks": [{"label": "HDD", "used": 1000000000000, "total": 4000000000000}]}
+```
+
+Los procesos con el mismo nombre se suman (los 30 `php-fpm` cuentan como uno). Se guarda un año: el último mes con
+todas las lecturas y lo anterior con una por hora. Medias y picos salen de esas lecturas, así que un pico de menos de
+5 minutos puede no verse.

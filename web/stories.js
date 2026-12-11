@@ -89,6 +89,76 @@ function build(w, year, who) {
   return S;
 }
 
+// ---- Historias de las otras zonas: mismas piezas, sus datos ----
+const hm = (m) => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h${r ? ` ${r} min` : ""}` : `${r} min`; };
+const hrs = (m) => nf(Math.round(m / 6) / 10);
+const gb = (b) => `${nf(Math.round((b / 2 ** 30) * 10) / 10)} GB`;
+const MES1 = "EFMAMJJASOND".split("");
+const ZB = {
+  games(g, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, t1 = g.top[0];
+    add("intro", P.blue, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Juegos" : yl }, { t: "line", text: "Esto es lo que has jugado en Steam." }]);
+    add("horas", P.lime, "eq", [{ t: "kicker", text: "Has jugado" }, { t: "big", text: Math.round(g.minutes / 60), count: true }, { t: "hero", text: "horas" },
+      { t: "line", text: g.minutes >= 1440 ? `Son ${nf((g.minutes / 1440).toFixed(1))} días enteros jugando, en ${g.days_played} días distintos.` : `En ${g.days_played} días distintos.` }]);
+    if (t1) add("juego", P.orange, "number1", [{ t: "kicker", text: "Tu juego del año" }, { t: "hero", text: t1.name }, { t: "line", text: `${hrs(t1.minutes)} horas` }]);
+    if (g.top.length > 2) add("juegos", P.navy, null, [{ t: "kicker", text: "Tus juegos" }, { t: "list", items: g.top.slice(0, 5).map((x) => ({ name: x.name, sub: `${hrs(x.minutes)} h` })) }]);
+    if (g.months && Math.max(...g.months) > 0) { const mx = Math.max(...g.months);
+      add("mes", P.pink, null, [{ t: "kicker", text: "Tu mes con más juego" }, { t: "hero", text: MESES[g.months.indexOf(mx)] }, { t: "line", text: `${hrs(mx)} horas` },
+        { t: "bars", values: g.months, labels: MES1, hi: g.months.indexOf(mx) }]); }
+    if (g.best_week) add("semana", P.mint, "burst", [{ t: "kicker", text: "Tu semana más jugona" }, { t: "hero", text: `La semana ${g.best_week.week}` }, { t: "line", text: `${hrs(g.best_week.minutes)} horas en siete días` }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Juegos · ${yl}` }, { t: "big", text: `${hrs(g.minutes)} h` }, { t: "cells", items: [["Juegos", nf(g.games_count), 1], ["Días jugando", nf(g.days_played), 1],
+      ["Tu juego", t1?.name || "—"], ["Sus horas", t1 ? `${hrs(t1.minutes)} h` : "—", 1], ["Mejor semana", g.best_week ? `${hrs(g.best_week.minutes)} h` : "—", 1], ["Mejor día", g.best_day ? `${hrs(g.best_day.minutes)} h` : "—", 1]] }]);
+    return S;
+  },
+  sleep(s, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year;
+    add("intro", P.lilac, "dots", [{ t: "kicker", text: `Buenas noches, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Sueño" : yl }, { t: "line", text: `${nf(s.nights)} noches apuntadas por tu reloj.` }]);
+    add("media", P.navy, "rings", [{ t: "kicker", text: "Cada noche duermes" }, { t: "big", text: hm(s.avg_min) }, { t: "line", text: `En total, ${nf(Math.round(s.total_min / 60))} horas durmiendo.` }]);
+    add("horario", P.blue, "burst", [{ t: "kicker", text: "Te acuestas hacia las" }, { t: "big", text: s.bedtime }, { t: "line", text: `y te levantas a las ${s.wake}.` },
+      { t: "line", text: s.bed_spread <= 45 ? "Eres muy regular: casi siempre a la misma hora." : `Tu hora de acostarte cambia ± ${hm(s.bed_spread)}.`, o: 0.85 }]);
+    add("buenas", P.lime, "eq", [{ t: "kicker", text: "Noches de 7 horas o más" }, { t: "big", text: `${s.good_pct} %` }, { t: "line", text: `Tu mejor racha: ${s.best_streak} noches seguidas.` }]);
+    if (s.stages) add("fases", P.pink, null, [{ t: "kicker", text: "Cómo duermes" }, { t: "hero", text: `${s.stages.deep} % profundo` },
+      { t: "bars", values: [s.stages.deep, s.stages.light, s.stages.rem, s.stages.awake], labels: ["Profundo", "Ligero", "REM", "Despierto"], hi: 0 }]);
+    if (s.months && Math.max(...s.months) > 0) { const mx = Math.max(...s.months);
+      add("mes", P.mint, null, [{ t: "kicker", text: "El mes que mejor dormiste" }, { t: "hero", text: MESES[s.months.indexOf(mx)] }, { t: "line", text: `${hm(mx)} de media` },
+        { t: "bars", values: s.months, labels: MES1, hi: s.months.indexOf(mx) }]); }
+    if (s.weekend_diff !== null && Math.abs(s.weekend_diff) >= 10) add("finde", P.orange, "number1", [{ t: "kicker", text: "El fin de semana" },
+      { t: "hero", text: `${s.weekend_diff > 0 ? "+" : "−"}${hm(Math.abs(s.weekend_diff))}` }, { t: "line", text: s.weekend_diff > 0 ? "duermes más que entre semana." : "duermes menos que entre semana." }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Sueño · ${yl}` }, { t: "big", text: hm(s.avg_min) }, { t: "cells", items: [["Noches", nf(s.nights), 1], ["De 7 h o más", `${s.good_pct} %`, 1],
+      ["Te acuestas", s.bedtime, 1], ["Te levantas", s.wake, 1], ["Noche más larga", hm(s.longest.min), 1], ["Mejor racha", `${s.best_streak} noches`, 1]] }]);
+    return S;
+  },
+  tasks(t, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, k1 = t.kinds[0];
+    add("intro", P.orange, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Taller" : yl }, { t: "line", text: "Esto es lo que le has pedido a tu taller." }]);
+    add("total", P.sand, "eq", [{ t: "kicker", text: "Le mandaste" }, { t: "big", text: t.total, count: true }, { t: "hero", text: "encargos" }, { t: "line", text: `${nf(t.work_hours)} horas trabajando por ti.` }]);
+    if (k1) add("tipos", P.lime, null, [{ t: "kicker", text: "Lo que más le pides" }, { t: "hero", text: k1[0] }, { t: "list", items: t.kinds.slice(0, 4).map(([n, v]) => ({ name: n, sub: `${v} encargos` })) }]);
+    add("exito", P.mint, "burst", [{ t: "kicker", text: "Salen bien a la primera" }, { t: "big", text: `${t.ok_pct} %` },
+      ...(t.avg_min !== null ? [{ t: "line", text: `Tarda de media ${hm(t.avg_min)}.` }] : [])]);
+    const hx = Math.max(...t.hours); if (hx > 0) { const hi = t.hours.indexOf(hx), part = hi < 6 ? "de madrugada" : hi < 13 ? "por la mañana" : hi < 21 ? "por la tarde" : "por la noche";
+      add("hora", P.navy, null, [{ t: "kicker", text: "Le mandas trabajo" }, { t: "hero", text: part }, { t: "bars", values: t.hours, labels: t.hours.map((_, i) => (i % 6 ? "" : String(i))), hi }]); }
+    if (t.pc_hours) add("pc", P.blue, "vinyl", [{ t: "kicker", text: "Tu PC estuvo encendido" }, { t: "big", text: `${nf(t.pc_hours)} h` }, { t: "line", text: `en ${t.pc_days} días distintos.` }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Taller · ${yl}` }, { t: "big", text: nf(t.total) }, { t: "cells", items: [["Hechos", nf(t.states.hecho || 0), 1], ["Bien a la primera", `${t.ok_pct} %`, 1],
+      ["Lo que más", k1?.[0] || "—"], ["Horas de trabajo", `${nf(t.work_hours)} h`, 1], ["PC encendido", `${nf(t.pc_hours)} h`, 1], ["Tu día con más", `${t.busiest.n} encargos`, 1]] }]);
+    return S;
+  },
+  server(v, days) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), per = { 1: "Hoy", 7: "Esta semana", 30: "Este mes", 365: "Este año" }[days], c1 = v.containers[0];
+    add("intro", P.ink, "eq", [{ t: "kicker", text: per }, { t: "big", text: "Servidor" }, { t: "line", text: `${nf(v.samples)} lecturas, una cada 5 minutos.` }]);
+    add("ram", P.mint, "rings", [{ t: "kicker", text: "RAM usada de media" }, { t: "big", text: `${nf(v.mem_avg_pct)} %` }, { t: "line", text: `de ${gb(v.mem_total)}. El pico: ${nf(v.mem_max_pct)} %.` }]);
+    if (c1) add("top", P.orange, "number1", [{ t: "kicker", text: "El que más RAM gasta" }, { t: "hero", text: c1.name }, { t: "line", text: `${gb(c1.avg)} de media, ${gb(c1.max)} de pico` }]);
+    if (v.containers.length > 2) add("contenedores", P.navy, null, [{ t: "kicker", text: "Contenedores" }, { t: "list", items: v.containers.slice(0, 5).map((x) => ({ name: x.name, sub: `${gb(x.avg)} de media` })) }]);
+    if (v.processes.length > 2) add("procesos", P.lilac, null, [{ t: "kicker", text: "Procesos" }, { t: "list", items: v.processes.slice(0, 5).map((x) => ({ name: x.name, sub: `${gb(x.avg)} de media` })) }]);
+    if (v.disks.length) add("discos", P.sand, null, [{ t: "kicker", text: "Discos" }, { t: "list", items: v.disks.map((d) => ({ name: d.label, sub: `${Math.round((100 * d.used) / d.total)} % lleno · ${gb(d.used)} de ${gb(d.total)}` })) }]);
+    add("hora", P.pink, null, [{ t: "kicker", text: "RAM según la hora" }, { t: "hero", text: `Más a las ${v.hours.indexOf(Math.max(...v.hours))}:00` },
+      { t: "bars", values: v.hours, labels: v.hours.map((_, i) => (i % 6 ? "" : String(i))), hi: v.hours.indexOf(Math.max(...v.hours)) }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Servidor · ${per}` }, { t: "big", text: `${nf(v.mem_avg_pct)} %` }, { t: "cells", items: [["Pico de RAM", `${nf(v.mem_max_pct)} %`, 1],
+      ["CPU de media", v.cpu_avg !== null ? `${nf(v.cpu_avg)} %` : "—", 1], ["Más gasta", c1?.name || "—"], ["Temperatura máx.", v.temp_max !== null ? `${Math.round(v.temp_max)} °C` : "—", 1],
+      ["Lecturas", nf(v.samples), 1], ["RAM total", gb(v.mem_total), 1]] }]);
+    return S;
+  },
+};
+
 // ---- dibujo ----
 const font = (x, wt, s, wide) => { x.font = `${wt} ${s}px ${F}`; try { x.fontStretch = wide ? "expanded" : "normal"; } catch { /* Safari antiguo */ } };
 function fit(x, t, max) { t = String(t); if (x.measureText(t).width <= max) return t; while (t.length > 1 && x.measureText(t + "…").width > max) t = t.slice(0, -1); return t.trim() + "…"; }
@@ -225,6 +295,14 @@ function draw(x, s, t, clock, imgs) {
         x.fillStyle = col; x.beginPath(); x.roundRect(M, yy + 262, Math.max(26, MW * (pc / 100) * ease(k * 1.5)), 26, 13); x.fill();
         x.fillStyle = s.fg; x.globalAlpha = 0.8; font(x, 600, 40); x.fillText(`${nf(v)} minutos`, M, yy + 320); x.globalAlpha = 1;
       }));
+    } else if (e.t === "cells") {
+      const cw = MW / 2 - 20, rows = Math.ceil(e.items.length / 2);
+      block(rows * 190, (y) => e.items.forEach(([l, v, isNum], i) => {
+        const xx = M + (i % 2) * (MW / 2 + 20), yy = y + Math.floor(i / 2) * 190 + 30;
+        x.globalAlpha = 0.65; font(x, 800, 32); x.fillText(String(l).toUpperCase(), xx, yy); x.globalAlpha = 1;
+        if (isNum) { const [vt] = num(x, v, cw, 900, 66, 1); x.fillText(vt, xx, yy + 82); return; }
+        const [, fs] = shrink(x, v, cw, 900, 66, 46, 1), L = wrap(x, v, cw, 2); L.forEach((ln, j) => x.fillText(ln, xx, yy + 20 + fs * 0.9 + j * fs * 1.05));
+      }), 10);
     } else if (e.t === "summary") {
       // Fila de fotos de tus 5 artistas, los minutos a todo el ancho (encogen, nunca se cortan) y las listas con miniatura
       const w = e.w, faces = w.top_artists.slice(0, 5).map((a) => imgs["a" + a.id]).filter(Boolean), off = faces.length ? 190 : 0, sp = Object.values(imgs).some((im) => im.src === "sp");
@@ -302,8 +380,8 @@ function go(i) {
   [...$("storyBars").children].forEach((b, j) => { b.firstChild.style.width = j < V.i ? "100%" : "0"; });
   $("storyAll").classList.toggle("hidden", V.i !== V.slides.length - 1 && !reduce());
 }
-async function open(w, year, who) {
-  V.slides = build(w, year, who); V.slides.forEach((s) => (s.lab = `${year === "all" ? "Desde siempre" : year} · ${who}`));
+async function open(w, year, who, slides) {
+  V.slides = slides || build(w, year, who); V.slides.forEach((s) => (s.lab = `${year === "all" ? "Desde siempre" : /^\d{4}$/.test(year) ? year : "Servidor"} · ${who}`));
   $("storyBars").innerHTML = V.slides.map(() => "<i><b></b></i>").join("");
   const c = canvas(); c.width = W; c.height = H;
   $("stories").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -368,5 +446,6 @@ if (typeof document !== "undefined" && $("stories")) {
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(V.i + 1); } if (e.key === "ArrowLeft") go(V.i - 1); if (e.key === "Escape") close();
   });
 }
-window.Stories = { open, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
+const openZone = (kind, d, year, who) => d && open(null, year, who, ZB[kind](d, year, who));
+window.Stories = { open, openZone, zones: ZB, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
 })();

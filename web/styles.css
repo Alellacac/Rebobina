@@ -229,3 +229,36 @@ code{ font-family:ui-monospace,Menlo,monospace; font-size:12.5px; background:rgb
 .rank.games .grow::before{ content:counter(r); font-family:Archivo,sans-serif; font-weight:900; font-size:18px; color:var(--lime); text-align:right; }
 .gart{ width:92px; height:34px; border-radius:6px; object-fit:cover; display:block; background:linear-gradient(135deg,var(--blue),var(--pink)); }
 #tab-juegos .grid2{ margin-top:16px; }
+
+/* Zonas: sueño, taller y servidor */
+.cover-sleep{ background:#2a1b6e; min-height:auto; } .cover-sleep::after{ display:none; } .cover-sleep .cover-big b{ color:#b49bff; }
+.cover-tasks{ background:#3b1d0f; min-height:auto; } .cover-tasks::after{ display:none; } .cover-tasks .cover-big b{ color:var(--orange); }
+.cover-srv{ background:#0f2f2b; min-height:auto; } .cover-srv::after{ display:none; } .cover-srv .cover-big b{ color:var(--mint); }
+#sTiles,#tTiles,#vTiles{ margin:16px 0; }
+#tab-sueno .grid2,#tab-taller .grid2,#tab-servidor .grid2{ margin-top:16px; }
+#tab-sueno .card + .card,#tab-taller .card + .card,#tab-servidor .card + .card{ margin-top:16px; }
+#sleepUp{ margin-top:16px; } #sleepUp details{ margin:8px 0; } #sleepUp summary{ cursor:pointer; min-height:32px; }
+.stack{ display:flex; height:28px; border-radius:14px; overflow:hidden; gap:2px; }
+.stack i{ display:block; min-width:2px; }
+.bars.nights div.good i{ background:#1ed760; } .bars.nights div.hi i{ background:rgba(255,255,255,.22); }
+.bars.nights,.bars.series{ gap:2px; } .bars.series span,.bars.nights span{ font-size:10px; overflow:visible; white-space:nowrap; }
+.meters{ display:grid; gap:12px; }
+.meter{ display:grid; gap:4px; min-width:0; }
+.meter .mt{ display:flex; justify-content:space-between; gap:10px; min-width:0; }
+.meter .mt b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.meter .mt span{ white-space:nowrap; color:var(--muted); font-size:13.5px; }
+.meter > i{ display:block; height:10px; border-radius:5px; background:rgba(255,255,255,.08); overflow:hidden; }
+.meter > i u{ display:block; height:100%; border-radius:5px; background:var(--lime); }
+.meter > i.warn u{ background:var(--orange); }
+.meter .sub{ font-size:12.5px; color:var(--muted); }
+.tasklist{ list-style:none; display:grid; gap:10px; }
+.tasklist li{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:start; }
+.tasklist b{ display:block; overflow-wrap:anywhere; } .tasklist .sub{ font-size:12.5px; color:var(--muted); }
+.st{ font-size:12px; font-weight:800; padding:4px 10px; border-radius:99px; background:rgba(255,255,255,.1); white-space:nowrap; }
+.st-hecho{ background:#1ed760; color:#000; } .st-fallido{ background:var(--orange); color:#000; } .st-pendiente,.st-en_marcha{ background:var(--sand); color:#000; }
+@media (max-width:680px){
+  .tabs{ overflow-x:auto; scrollbar-width:none; justify-content:flex-start; }
+  .tabs::-webkit-scrollbar{ display:none; }
+  .tab{ flex:1 0 64px; }
+}
+#tab-sueno .grid2 > .card,#tab-taller .grid2 > .card,#tab-servidor .grid2 > .card{ margin-top:0; }

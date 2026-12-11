@@ -72,8 +72,8 @@ document.addEventListener("error", (e) => { if (e.target.tagName === "IMG" && e.
 async function api(path, opts = {}) {
   const r = await fetch("api" + path, {
     method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.json ? { "Content-Type": "application/json" } : {},
-    body: opts.json ? JSON.stringify(opts.json) : undefined,
+    headers: opts.json ? { "Content-Type": "application/json" } : opts.headers || {},
+    body: opts.json ? JSON.stringify(opts.json) : opts.body,
   });
   if (r.status === 401) { location.href = "login.html"; throw new Error("Inicia sesión"); }
   const data = await r.json().catch(() => ({}));
@@ -96,7 +96,7 @@ const bars = (values, labels, hi = values.indexOf(Math.max(...values)), title = 
 function show(tab) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
-  ({ wrap: loadWrap, juegos: loadGames, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
+  ({ wrap: loadWrap, juegos: loadGames, sueno: loadSleep, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) show(b.dataset.tab); });
 
@@ -510,6 +510,125 @@ $("syncBtn").addEventListener("click", run(async () => {
   setTimeout(loadAdmin, 4000);
 }));
 
+// ---- Zonas: sueño, taller y servidor (misma idea que Música: portada, cifras, gráficas e historias) ----
+const zdata = {};
+const tiles = (box, list) => { $(box).innerHTML = list.filter(Boolean).map(([b, t]) => `<div class="tile"><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join(""); };
+const hm = (m) => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h} h${r ? ` ${r} min` : ""}` : `${r} min`; };
+const gb = (b) => `${nf(Math.round((b / 2 ** 30) * 10) / 10)} GB`;
+const meters = (list, fmt, sub = () => "") => { const mx = Math.max(1, ...list.map((x) => x.v));
+  return list.map((x) => `<div class="meter"><div class="mt"><b>${esc(x.name)}</b><span>${fmt(x.v)}</span></div><i><u style="width:${(100 * x.v) / mx}%"></u></i>${sub(x) ? `<span class="sub">${esc(sub(x))}</span>` : ""}</div>`).join("")
+    || "<p class='muted small'>Sin datos todavía.</p>"; };
+function fillYears(el, years) {
+  const all = [...new Set([String(new Date().getFullYear()), ...(years || [])])].sort().reverse();
+  el.innerHTML = all.map((y) => `<option value="${y}">${y}</option>`).join("") + `<option value="all">Todo</option>`;
+  el.value = all.includes(sel.year) || sel.year === "all" ? sel.year : all[0];
+}
+const MES1 = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], DIAS = ["L", "M", "X", "J", "V", "S", "D"];
+
+const loadSleep = run(async () => {
+  const s = await api(`/sleep?year=${sel.year}${userQ()}`); zdata.sleep = s; fillYears($("syear"), s.years);
+  const ok = s.nights > 0; $("sleepBody").classList.toggle("hidden", !ok); $("sleepDel").classList.toggle("hidden", !ok && !s.years.length);
+  $("sleepUp").classList.toggle("compact", ok);
+  if (!ok) return;
+  $("sKicker").textContent = sel.year === "all" ? "Todas tus noches" : `Tu ${sel.year} durmiendo`;
+  $("sAvg").textContent = hm(s.avg_min);
+  $("sSub").textContent = `${pl(s.nights, "noche", "noches")} apuntadas desde el ${day(s.since, LONG)}. Te acuestas hacia las ${s.bedtime} y te levantas a las ${s.wake}.`;
+  tiles("sTiles", [[`${s.good_pct} %`, "noches de 7 horas o más"], [pl(s.best_streak, "noche", "noches"), "tu mejor racha de 7 h o más"],
+    [hm(s.longest.min), `la noche más larga (${day(s.longest.day)})`], [hm(s.shortest.min), `la más corta (${day(s.shortest.day)})`],
+    s.weekend_diff !== null && [`${s.weekend_diff >= 0 ? "+" : "−"}${hm(Math.abs(s.weekend_diff))}`, "el fin de semana frente a entre semana"],
+    [`± ${hm(s.bed_spread)}`, "lo que varía tu hora de acostarte"], s.score && [`${s.score}`, "de puntuación media del reloj"],
+    s.naps && [pl(s.naps, "siesta", "siestas"), "apuntadas"]]);
+  const st = s.stages; $("sStagesCard").classList.toggle("hidden", !st);
+  if (st) {
+    const N = { deep: ["Profundo", "#4100f5"], light: ["Ligero", "#7c5cff"], rem: ["REM", "#f573a0"], awake: ["Despierto", "#ffc864"] };
+    $("sStages").innerHTML = Object.entries(st).map(([k, v]) => `<i style="flex:${v || 0.001};background:${N[k][1]}" title="${N[k][0]}: ${v} %"></i>`).join("");
+    $("sStagesLeg").innerHTML = Object.entries(st).map(([k, v]) => `<li><i style="background:${N[k][1]}"></i>${N[k][0]}: ${v} %</li>`).join("");
+  }
+  const H = (m) => Math.round(m / 6) / 10, hs = (v) => `${nf(v)} h`;
+  $("sLast").innerHTML = bars(s.last.map((n) => H(n.min)), s.last.map((n, i) => (i % 5 ? "" : n.day.slice(8))), -1, hs);
+  $("sLast").querySelectorAll("div").forEach((d, i) => d.classList.toggle("good", s.last[i].min >= 420));
+  $("sMonthsCard").classList.toggle("hidden", !s.months);
+  if (s.months) $("sMonths").innerHTML = bars(s.months.map(H), MES1, undefined, hs);
+  $("sWeek").innerHTML = bars(s.weekdays.map(H), DIAS, undefined, hs);
+  $("sBed").innerHTML = bars(s.bed_hist, s.bed_hist.map((_, i) => String((18 + i) % 24)), undefined, (v) => pl(v, "noche", "noches"));
+});
+async function sleepUpload(list) {
+  let added = 0, rep = 0;
+  for (const f of list) {
+    const r = await api("/sleep/import", { method: "POST", body: f, headers: { "X-File-Name": encodeURIComponent(f.name) } });
+    added += r.added; rep += r.repeated;
+  }
+  toast(`Listo: ${pl(added, "noche nueva", "noches nuevas")} y ${pl(rep, "que ya estaba", "que ya estaban")}.`); loadSleep();
+}
+$("sleepFile").addEventListener("change", run(async (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await sleepUpload(f); }));
+$("sleepDrop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("sleepFile").click(); } });
+$("sleepDrop").addEventListener("dragover", (e) => { e.preventDefault(); $("sleepDrop").classList.add("over"); });
+$("sleepDrop").addEventListener("dragleave", () => $("sleepDrop").classList.remove("over"));
+$("sleepDrop").addEventListener("drop", run(async (e) => { e.preventDefault(); $("sleepDrop").classList.remove("over"); await sleepUpload([...e.dataTransfer.files]); }));
+$("sleepDel").addEventListener("click", run(async () => {
+  if (!confirm("¿Borrar todas tus noches? Las puedes volver a subir cuando quieras.")) return;
+  toast((await api("/sleep", { method: "DELETE" })).message); loadSleep();
+}));
+
+const STATE = { hecho: "Hechos", fallido: "Fallidos", cancelado: "Cancelados", pendiente: "Pendientes", en_marcha: "En marcha" };
+const loadTasks = run(async () => {
+  const t = await api(`/tasks?year=${sel.year}`); zdata.tasks = t; fillYears($("tyear"), t.years);
+  $("tasksOff").classList.toggle("hidden", t.total > 0); $("tasksBody").classList.toggle("hidden", !t.total);
+  $("tasksErr").textContent = t.error ? `Última lectura con error: ${t.error}` : t.last_read ? `Última lectura: ${when(t.last_read)}` : "";
+  if (!t.total) return;
+  $("tKicker").textContent = sel.year === "all" ? "Todo lo que le has pedido al taller" : `Tu ${sel.year} en el taller`;
+  $("tTotal").textContent = nf(t.total);
+  $("tSub").textContent = `${nf(t.work_hours)} h trabajando por ti` + (t.pc_hours ? ` y ${nf(t.pc_hours)} h con el PC encendido (${pl(t.pc_days, "día", "días")}).` : ".");
+  tiles("tTiles", [[`${t.ok_pct} %`, "salen bien a la primera"], t.avg_min !== null && [hm(t.avg_min), "tarda de media un encargo"],
+    t.longest && [hm(t.longest.min), `el más largo: «${t.longest.text.slice(0, 60)}»`], [pl(t.busiest.n, "encargo", "encargos"), `el ${day(t.busiest.day, LONG)}, tu día con más`],
+    ...Object.entries(t.dests).map(([d, n]) => [nf(n), `al ${d === "pc" ? "PC" : d}`])]);
+  $("tKinds").innerHTML = meters(t.kinds.map(([name, v]) => ({ name, v })), (v) => nf(v));
+  $("tStates").innerHTML = meters(Object.entries(t.states).map(([k, v]) => ({ name: STATE[k] || k, v })), (v) => nf(v));
+  $("tMonthsCard").classList.toggle("hidden", !t.months);
+  if (t.months) $("tMonths").innerHTML = bars(t.months, MES1, undefined, (v) => pl(v, "encargo", "encargos"));
+  $("tHours").innerHTML = bars(t.hours, t.hours.map((_, i) => (i % 6 ? "" : String(i))), undefined, (v) => pl(v, "encargo", "encargos"));
+  $("tPcCard").classList.toggle("hidden", !t.pc_months);
+  if (t.pc_months) $("tPc").innerHTML = bars(t.pc_months, MES1, undefined, (v) => `${nf(v)} h`);
+  $("tRecent").innerHTML = t.recent.map((r) => `<li><span class="st st-${esc(r.state)}">${esc(STATE[r.state]?.replace(/s$/, "") || r.state)}</span>
+    <div><b>${esc(r.text)}</b><span class="sub">${esc(r.kind)} · ${r.dest === "pc" ? "PC" : esc(r.dest)} · ${when(r.day)}</span></div></li>`).join("");
+});
+$("tyear").addEventListener("change", (e) => { sel.year = e.target.value; loadTasks(); });
+$("syear").addEventListener("change", (e) => { sel.year = e.target.value; loadSleep(); });
+
+let srvDays = "7";
+const loadServer = run(async () => {
+  const v = await api(`/server?days=${srvDays}`); zdata.server = v;
+  $("srvOff").classList.toggle("hidden", v.samples > 0); $("srvBody").classList.toggle("hidden", !v.samples);
+  $("srvErr").textContent = v.error ? `Última lectura con error: ${v.error}` : "";
+  if (!v.samples) return;
+  const per = { 1: "las últimas 24 horas", 7: "los últimos 7 días", 30: "los últimos 30 días", 365: "el último año" }[srvDays];
+  $("vKicker").textContent = `Tu servidor en ${per}`;
+  $("vMem").textContent = `${nf(v.mem_avg_pct)} %`;
+  $("vSub").textContent = `De ${gb(v.mem_total)}. Ahora usa ${gb(v.mem_now)}. ${pl(v.samples, "lectura", "lecturas")}, una cada 5 minutos.`;
+  const up = v.uptime ? (v.uptime >= 86400 ? pl(Math.floor(v.uptime / 86400), "día", "días") : hm(v.uptime / 60)) : null;
+  tiles("vTiles", [[`${nf(v.mem_max_pct)} %`, `pico de RAM (${when(v.mem_peak_at)})`], v.cpu_avg !== null && [`${nf(v.cpu_avg)} %`, `CPU de media (pico ${nf(v.cpu_max)} %)`],
+    v.temp_max !== null && [`${nf(Math.round(v.temp_max))} °C`, `la temperatura más alta (ahora ${nf(Math.round(v.temp_now || 0))} °C)`],
+    up && [up, "encendido sin reiniciar"], v.swap_now !== null && [gb(v.swap_now), "de swap en uso"], v.load_now !== null && [nf(v.load_now), "de carga ahora (1 min)"]]);
+  $("vSeries").innerHTML = bars(v.series.map((p) => p.mem || 0), v.series.map((p, i) => (i % Math.ceil(v.series.length / 6) ? "" : p.t.split(" ")[srvDays === "1" ? 1 : 0])), undefined, (x) => `${nf(x)} %`);
+  $("vSeries").querySelectorAll("div").forEach((d, i) => (d.title = `${v.series[i].t}: ${nf(v.series[i].mem)} % (pico ${nf(v.series[i].mem_max)} %), CPU ${nf(v.series[i].cpu)} %`));
+  $("vSeriesNote").textContent = "Cada barra es la media de un tramo; pasa el dedo o el ratón por encima para ver el pico.";
+  $("vHours").innerHTML = bars(v.hours, v.hours.map((_, i) => (i % 6 ? "" : String(i))), undefined, (x) => `${nf(x)} %`);
+  $("vCts").innerHTML = meters(v.containers.map((c) => ({ name: c.name, v: c.avg, c })), gb, (x) => `pico ${gb(x.c.max)} · CPU ${nf(x.c.cpu)} %${x.c.up_pct < 95 ? ` · encendido el ${x.c.up_pct} % del tiempo` : ""}`);
+  $("vProcs").innerHTML = meters(v.processes.map((p) => ({ name: p.name, v: p.avg, p })), gb, (x) => `pico ${gb(x.p.max)}`);
+  $("vNow").innerHTML = meters(v.now.processes.map((p) => ({ name: p.name, v: p.mem })), gb);
+  $("vDisks").innerHTML = v.disks.map((d) => { const pc = Math.round((100 * d.used) / d.total);
+    return `<div class="meter"><div class="mt"><b>${esc(d.label)}</b><span>${gb(d.used)} de ${gb(d.total)}</span></div><i class="${pc >= 90 ? "warn" : ""}"><u style="width:${pc}%"></u></i>
+      <span class="sub">${pc} % lleno · ${d.change >= 0 ? "+" : "−"}${gb(Math.abs(d.change))} en ${per}</span></div>`; }).join("");
+});
+$("srvDays").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; srvDays = b.dataset.s; segOn($("srvDays"), srvDays); loadServer(); });
+
+document.addEventListener("click", run(async (e) => {
+  const b = e.target.closest("[data-story]"); if (!b) return;
+  const k = b.dataset.story, who = sel.user || me.user;
+  if (k === "games") zdata.games = await api(`/steam?year=${sel.year}${userQ()}`);
+  window.Stories.openZone(k, zdata[k], k === "server" ? srvDays : sel.year, who);
+}));
+
 // ---- Arranque ----
 async function refreshMe() {
   me = await api("/me");
@@ -517,6 +636,8 @@ async function refreshMe() {
   $("logoutBtn").classList.toggle("hidden", me.auth !== "local");
   $("pollMin").textContent = me.poll_minutes;
   $("adminTab").classList.toggle("hidden", !me.admin);
+  $("tallerTab").classList.toggle("hidden", !me.zones?.tasks);
+  $("servidorTab").classList.toggle("hidden", !me.zones?.server);
   const years = [...new Set([String(new Date().getFullYear()), ...me.years])].sort().reverse();
   $("year").innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join("") + `<option value="all">Todo</option>`;
   $("year").value = sel.year;
