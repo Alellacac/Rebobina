@@ -12,7 +12,7 @@ conectes.
 Necesitas Docker con `docker compose`. Nada más: ni `.env` ni comandos de configuración.
 
 ```bash
-git clone https://github.com/Alellacac/rebobina-docker.git rebobina && cd rebobina
+git clone https://github.com/Alellacac/rebobina.git && cd rebobina
 docker compose up -d
 ```
 

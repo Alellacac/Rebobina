@@ -570,5 +570,5 @@ def test_sin_nada_del_servidor_original():
             if f.name in {"LICENSE"} or f == Path(__file__):
                 continue
             for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
-                line = line.replace("github.com/Alellacac/rebobina-docker", "")   # dónde vive este repositorio
+                line = line.replace("github.com/Alellacac/rebobina", "")   # dónde vive este repositorio
                 assert not bad.search(line), f"{f.relative_to(ROOT)}:{n}: {line.strip()[:100]}"
