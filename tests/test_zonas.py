@@ -1,0 +1,136 @@
+"""Zonas nuevas: sueño (importar), encargos y servidor (leídos de una dirección)."""
+import io
+import json
+import sqlite3
+import zipfile
+from datetime import datetime
+
+import pytest
+
+from test_rebobina import H, wr  # noqa: F401  (la misma app de prueba)
+
+
+def ts(s):
+    from zoneinfo import ZoneInfo
+    return int(datetime.fromisoformat(s).replace(tzinfo=ZoneInfo("Europe/Madrid")).timestamp())
+
+
+def up(c, data, name="sueno.csv", user="ana"):
+    return c.post("/api/sleep/import", headers={**H(user), "X-File-Name": name}, content=data)
+
+
+def test_sueno_csv_propio_y_medias(wr):
+    m, c = wr
+    csv = "inicio,fin,profundo,ligero,rem,despierto\n" \
+          "2099-03-01 23:30,2099-03-02 07:30,90,250,100,40\n" \
+          "2099-03-03 00:30,2099-03-03 06:30,,,,\n" \
+          "2099-03-03 15:00,2099-03-03 15:40,,,,\n"          # siesta
+    r = up(c, csv.encode()).json()
+    assert r["added"] == 3
+    s = c.get("/api/sleep?year=2099", headers=H("ana")).json()
+    assert s["nights"] == 2 and s["naps"] == 1
+    assert s["avg_min"] == 420 and s["bedtime"] == "00:00", "23:30 y 00:30 hacen de media las 00:00, no las 12:00"
+    assert s["wake"] == "07:00" and s["good_pct"] == 50 and s["longest"] == {"day": "2099-03-02", "min": 480}
+    assert s["stages"] == {"deep": 19, "light": 52, "rem": 21, "awake": 8}
+    assert s["months"][2] == 420
+    assert up(c, csv.encode()).json()["added"] == 0, "subirlo dos veces no duplica"
+    assert c.get("/api/sleep", headers=H("pepe")).json()["nights"] == 0
+
+
+def test_sueno_mi_fitness_zip_y_segundos(wr):
+    m, c = wr
+    val = {"bedtime": ts("2099-04-01T23:00"), "wake_up_time": ts("2099-04-02T07:00"), "sleep_deep_duration": 5400,
+           "sleep_light_duration": 18000, "sleep_rem_duration": 4800, "sleep_awake_duration": 600, "sleep_score": 81}
+    rows = "Uid,Sid,Key,Time,Value,UpdateTime\n" + f'1,x,sleep,{val["bedtime"]},"{json.dumps(val).replace(chr(34), chr(34) * 2)}",0\n' \
+        + '1,x,steps,0,"{""steps"": 10}",0\n'
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("2099_MiFitness_hlth_center_aggregated_fitness_data.csv", rows)
+    assert up(c, z.getvalue(), "export.zip").json()["added"] == 1
+    s = c.get("/api/sleep?year=2099", headers=H("ana")).json()
+    assert s["avg_min"] == 480 and s["score"] == 81
+    assert s["stages"]["deep"] == 19, "las fases venían en segundos y se pasan a minutos"
+
+
+def test_sueno_health_connect_y_errores(wr, tmp_path):
+    m, c = wr
+    db = tmp_path / "hc.db"
+    k = sqlite3.connect(db)
+    k.execute("CREATE TABLE sleep_session_record_table (row_id INTEGER, start_time INTEGER, end_time INTEGER)")
+    k.execute("CREATE TABLE sleep_stages_table (parent_key INTEGER, stage_start_time INTEGER, stage_end_time INTEGER, stage_type INTEGER)")
+    a, b = ts("2099-05-01T22:00") * 1000, ts("2099-05-02T06:00") * 1000
+    k.execute("INSERT INTO sleep_session_record_table VALUES (1, ?, ?)", (a, b))
+    k.execute("INSERT INTO sleep_stages_table VALUES (1, ?, ?, 5)", (a, a + 3600_000))
+    k.execute("INSERT INTO sleep_stages_table VALUES (1, ?, ?, 4)", (a + 3600_000, b))
+    k.commit(); k.close()
+    assert up(c, db.read_bytes(), "health.db").json()["added"] == 1
+    s = c.get("/api/sleep?year=2099", headers=H("ana")).json()
+    assert s["stages"]["deep"] == 12 and s["bedtime"] == "22:00"
+    assert up(c, b"hola,adios\n1,2\n").status_code == 400
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("a.csv", "x")
+    raw = bytearray(z.getvalue())
+    raw[6] |= 1                                                # marca «con contraseña» en la cabecera local
+    raw[raw.rfind(b"PK\x01\x02") + 8] |= 1                     # y en el directorio central
+    assert "contraseña" in up(c, bytes(raw), "x.zip").json()["detail"]
+
+
+class R:
+    def __init__(self, d):
+        self.d = d
+
+    def json(self):
+        return self.d
+
+    def raise_for_status(self):
+        pass
+
+
+def test_encargos_y_horas_del_pc(wr, monkeypatch):
+    m, c = wr
+    z = m.zonas
+    monkeypatch.setenv("REBOBINA_TASKS_URL", "http://taller/internal/rebobina")
+    monkeypatch.setenv("REBOBINA_TASKS_USER", "Ana")
+    jobs = [{"id": 1, "created": ts("2099-06-01T10:00"), "started": ts("2099-06-01T10:01"), "finished": ts("2099-06-01T10:31"),
+             "dest": "pc", "text": "Haz un montaje de vídeo con los clips de ayer", "state": "hecho"},
+            {"id": 2, "created": ts("2099-06-01T22:00"), "dest": "servidor", "text": "Dime la versión de Windows", "state": "fallido"},
+            {"id": 3, "created": ts("2099-07-02T09:00"), "dest": "pc", "text": "Una presentación de PowerPoint del TFG", "state": "pendiente"}]
+    seen = {}
+    monkeypatch.setattr(z.httpx, "get", lambda url, headers=None, **k: seen.update(h=headers) or R({"jobs": jobs, "pc": {"awake": True}}))
+    monkeypatch.setenv("REBOBINA_TASKS_TOKEN", "tok")
+    z.poll_tasks(ts("2099-06-01T12:00"))
+    z.poll_tasks(ts("2099-06-01T12:05"))
+    assert seen["h"]["X-Internal-Token"] == "tok"
+    s = c.get("/api/tasks?year=2099", headers=H("ana")).json()
+    assert s["total"] == 3 and s["states"] == {"hecho": 1, "fallido": 1, "pendiente": 1} and s["ok_pct"] == 50
+    assert dict(s["kinds"]) == {"Vídeo": 1, "Sistema": 1, "Presentación": 1}
+    assert s["avg_min"] == 30 and s["months"][5] == 2 and s["busiest"] == {"day": "2099-06-01", "n": 2}
+    assert s["pc_hours"] == pytest.approx(10 / 60, abs=0.05)
+    assert c.get("/api/tasks", headers=H("pepe", True)).status_code == 403, "ni un admin ve los encargos de otro"
+    assert c.get("/api/me", headers=H("ana")).json()["zones"]["tasks"] is True
+
+
+def test_servidor_medias_y_quien_gasta(wr, monkeypatch):
+    m, c = wr
+    z = m.zonas
+    monkeypatch.setenv("REBOBINA_SERVER_URL", "http://monitor/api/snapshot")
+    snap = lambda used, cpu: {"memory": {"total": 16 * 2**30, "used": used * 2**30}, "cpu": {"percent": cpu, "load": [1.5, 1, 1]},  # noqa: E731
+                              "swap": {"used": 0}, "uptime_seconds": 3600, "temps": [{"current": 50}],
+                              "processes": [{"name": "java", "mem": 3 * 2**30}, {"name": "php-fpm", "mem": 2**29}, {"name": "php-fpm", "mem": 2**29}],
+                              "containers": [{"name": "minecraft-server", "mem_bytes": 3 * 2**30, "cpu_percent": 20, "state": "running"},
+                                             {"name": "parado", "mem_bytes": None, "state": "exited"}],
+                              "disks": [{"label": "HDD", "used": 100, "total": 1000}]}
+    now = ts("2099-08-01T12:00")
+    for i, (u, cp) in enumerate([(8, 10), (12, 30)]):
+        monkeypatch.setattr(z.httpx, "get", lambda url, headers=None, _s=snap(u, cp), **k: R(_s))
+        z.poll_server(now + i * 300)
+    r = c.get("/api/server?days=1", headers=H("ana"))
+    assert r.status_code == 403
+    assert c.get("/api/server?days=1", headers=H("ana", True)).status_code == 200
+    with m.db() as k:
+        s = z.server_summary(k, 1, now + 600)
+    assert s["mem_avg_pct"] == 62.5 and s["mem_max_pct"] == 75 and s["cpu_avg"] == 20
+    assert s["processes"][0]["name"] == "java" and s["processes"][1] == {"name": "php-fpm", "avg": 2**30, "max": 2**30}
+    assert [x["name"] for x in s["containers"]] == ["minecraft-server"]
+    assert s["disks"] == [{"label": "HDD", "used": 100, "total": 1000, "change": 0}]

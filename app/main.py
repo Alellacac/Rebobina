@@ -118,6 +118,7 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS steam (user_id INTEGER NOT NULL, day TEXT NOT NULL, appid INTEGER NOT NULL,
           name TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY (user_id, appid, day)) WITHOUT ROWID;
         """)
+        zonas.init(c)
         ucols = [r[1] for r in c.execute("PRAGMA table_info(users)")]
         for col in ("pw TEXT", "admin INTEGER NOT NULL DEFAULT 0"):
             if col.split()[0] not in ucols:
@@ -459,6 +460,7 @@ def loops() -> None:
             last_lb = time.time()
             poll_listenbrainz()
         poll_steam()
+        zonas.tick()
         try:
             notify_tick()
         except Exception as exc:  # noqa: BLE001
@@ -715,7 +717,7 @@ def me(x_auth_user: str | None = Header(default=None), x_auth_admin: str | None 
                 c.execute("UPDATE users SET wrap_day=? WHERE id=?", (DEFAULT_DAY, user_id(c, user)))
     return {"user": user, "admin": x_auth_admin == "true", "auth": "trusted" if auth.TRUSTED else "local", "years": [str(y) for y in years], "jellyfin_users": linked,
             "jellyfin_ready": bool(JELLYFIN_URL and JELLYFIN_API_KEY), "last_sync": status["last_sync"], "users": users,
-            "poll_minutes": POLL_MINUTES, "spotify": sp,
+            "poll_minutes": POLL_MINUTES, "spotify": sp, "zones": zonas.zones_for(user, x_auth_admin == "true"),
             "notice": {"day": (ev or {}).get("day") or DEFAULT_DAY, "time": (ev or {}).get("time") or "20:00", "enabled": bool(ev and ev["enabled"]),
                        "linked": bool(prefs.get("linked")), "available": ev is not None}}
 
@@ -1415,7 +1417,7 @@ def save_settings(body: dict[str, Any] = Body(...), x_auth_user: str | None = He
     """Guarda solo lo que llega; un secreto vacío no borra el guardado (para borrarlo: {"clear": ["NOMBRE"]})."""
     require_admin(x_auth_user, x_auth_admin)
     vals = {k: str(body[k]).strip() for k in SETTINGS if body.get(k) is not None and str(body[k]).strip()}
-    for k in ("REBOBINA_PUBLIC_URL", "JELLYFIN_URL"):
+    for k in [k for k in SETTINGS if k.endswith("_URL")]:
         if k in vals and not re.fullmatch(r"https?://[^\s\"'<>]+", vals[k]):
             raise HTTPException(400, f"{k}: escribe una dirección que empiece por http:// o https://")
     if any(len(v) > 500 for v in vals.values()):
@@ -1724,6 +1726,10 @@ def steam_disconnect(x_auth_user: str | None = Header(default=None), x_auth_admi
     return {"ok": True, "message": "Steam desconectado. Las horas ya apuntadas se quedan."}
 
 
+from . import zonas  # noqa: E402  (sueño, encargos y servidor; usa lo de arriba)
+
+SETTINGS.update(zonas.SETTINGS)
+app.include_router(zonas.router)
 app.add_middleware(auth.Identity, lookup=session_user, trusted=trusted_user)
 
 # La web (index.html, app.js…) se sirve desde aquí mismo: todo lo que no es /api/ ni /health. La web no lleva nada
