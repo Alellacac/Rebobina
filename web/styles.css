@@ -11,6 +11,9 @@ h1,h2,.kicker,.cover-big,.tile b,.listener h2{ font-family:Archivo,system-ui,san
 .tabs{ display:flex; gap:8px; max-width:1060px; margin:0 auto 14px; padding:0 16px; }
 .tab{ min-height:44px; padding:0 18px; border-radius:99px; border:1px solid var(--border); background:var(--card); color:var(--text);
   font:inherit; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:8px; }
+.seg.subnav{ max-width:1060px; margin:0 auto 14px; padding:0 16px; flex:none; }
+.seg.subnav button{ flex:0 1 auto; padding:0 20px; }
+#adminTab.on{ background:var(--lime); color:#000; }
 .tab.on{ background:var(--lime); color:#000; border-color:var(--lime); }
 .pane{ display:grid; gap:16px; min-width:0; }
 #wrapBody{ display:grid; gap:16px; min-width:0; }
@@ -275,3 +278,8 @@ body::before{ content:""; position:fixed; inset:0; z-index:-2; pointer-events:no
 #stepsBody{ margin-top:16px; } #pTiles{ margin:16px 0; } #tab-sueno #stepsBody .card + .card{ margin-top:16px; }
 #steamCard{ margin-top:16px; }
 .pwzip{ display:grid; gap:4px; margin:10px 0; font-size:13.5px; color:var(--muted); max-width:360px; }
+.seg.subnav{ display:flex; flex-wrap:nowrap; }
+@media (max-width:640px){
+  .top{ flex-wrap:wrap; } .who{ flex-wrap:wrap; margin-left:auto; }
+  .seg.subnav button{ flex:1 1 0; padding:0 8px; font-size:14px; white-space:nowrap; }
+}

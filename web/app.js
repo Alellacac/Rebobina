@@ -94,12 +94,16 @@ const bars = (values, labels, hi = values.indexOf(Math.max(...values)), title = 
 
 // ---- Secciones ----
 function show(tab) {
-  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  const zone = { recent: "wrap", fuentes: "wrap" }[tab] || tab;   // Historial y Fuentes van dentro de Música
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === zone));
+  document.querySelectorAll("#musicNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  $("musicNav").classList.toggle("hidden", zone !== "wrap");
+  $("adminTab").classList.toggle("on", tab === "admin");
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
-  document.body.dataset.zone = tab;
+  document.body.dataset.zone = zone;
   ({ wrap: loadWrap, juegos: loadGames, sueno: loadSleep, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
-$("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) show(b.dataset.tab); });
+document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #adminTab"); if (b) show(b.dataset.tab); });
 
 // ---- Tu año ----
 const loadWrap = run(async () => {
@@ -261,7 +265,7 @@ for (const d of [$("sheet"), $("plDialog"), $("allDialog")]) d.addEventListener(
 
 // ---- Playlist «Tu top del año» ----
 $("playlistBtn").addEventListener("click", () => {
-  $("plMsg").textContent = me.spotify.connected ? "" : "Para crearla en Spotify, primero conecta tu cuenta en Fuentes.";
+  $("plMsg").textContent = me.spotify.connected ? "" : "Para crearla en Spotify, primero conecta tu cuenta en Música › Fuentes.";
   $("plSpotify").disabled = !me.spotify.connected; $("plJellyfin").disabled = !me.jellyfin_users.length;
   $("plDialog").showModal();
 });
