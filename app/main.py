@@ -31,7 +31,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -437,7 +437,7 @@ def notify_tick(now: datetime | None = None) -> list[str]:
                 + (f" Tu canción: {song['track']} ({song['plays']} veces)." if song else "")
                 + " Entra para ver tus historias y compartirlas.")
         notify_call("POST", "/internal/notify", json={"event": EVENT, "title": f"🎧 Tu {year} en música ya está aquí",
-                                                       "body": body, "url": "/", "users": [name]})
+                                                       "body": body, "url": urlsplit(spotify.PUBLIC_URL).path.rstrip("/") + "/", "users": [name]})
         sent.append(name)
     return sent
 
