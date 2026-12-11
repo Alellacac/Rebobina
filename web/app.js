@@ -96,7 +96,7 @@ const bars = (values, labels, hi = values.indexOf(Math.max(...values)), title = 
 function show(tab) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
-  ({ wrap: loadWrap, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
+  ({ wrap: loadWrap, juegos: loadGames, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
 $("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) show(b.dataset.tab); });
 
@@ -169,19 +169,35 @@ const loadWrap = run(async () => {
   $("undated").textContent = all && w.undated_plays
     ? `Incluye ${nf(w.undated_plays)} escuchas de Jellyfin de antes de instalar esta app: se sabe que existieron, pero no cuándo, así que no cuentan en ningún año.` : "";
   loadOtd();
-  loadGames();
 });
+// ---- Juegos (Steam): misma idea que Música, en horas ----
+const hrs = (m) => nf(Math.round(m / 6) / 10);
 const loadGames = run(async () => {
-  const g = await api(`/steam?year=${sel.year}${userQ()}`);
-  $("gamesCard").classList.toggle("hidden", !g.connected || !g.since);
-  if (!g.connected || !g.since) return;
-  $("gamesSince").textContent = `Desde el ${day(g.since, LONG)}, que es cuando se conectó Steam: ${pl(Math.round(g.minutes / 60), "hora", "horas")} en ${pl(g.games_count, "juego", "juegos")}.`
-    + (g.error ? ` ⚠️ ${g.error}` : "");
-  $("gamesMonths").parentElement.classList.toggle("hidden", !g.months);
-  if (g.months) $("gamesMonths").innerHTML = bars(g.months.map((m) => Math.round(m / 60)), ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], undefined, (v) => `${nf(v)} h`);
-  $("gamesTop").innerHTML = g.top.map((t) => `<li><span><b>${esc(t.name)}</b></span><span class="n">${nf(Math.round(t.minutes / 60 * 10) / 10)} h</span></li>`).join("")
+  const ys = $("gyear"); if (!ys.options.length) { ys.innerHTML = $("year").innerHTML; }
+  ys.value = sel.year;
+  const g = await api(`/steam?year=${sel.year}${userQ()}`), ok = g.connected && g.since;
+  $("gamesOff").classList.toggle("hidden", !!ok); $("gamesBody").classList.toggle("hidden", !ok);
+  if (!ok) { if (g.connected) $("gamesOff").querySelector("p").textContent = "Steam está conectado. El primer día solo sirve de punto de partida: mañana empiezan a contar las horas."; return; }
+  $("gKicker").textContent = sel.year === "all" ? "Desde que conectaste Steam" : `Tu ${sel.year} en juegos`;
+  $("gHours").textContent = hrs(g.minutes);
+  $("gSince").textContent = `Cuenta desde el ${day(g.since, LONG)}, cuando se conectó Steam${g.persona ? ` (${g.persona})` : ""}.` + (g.error ? ` ⚠️ ${g.error}` : "");
+  const t1 = g.top[0], tiles = [[nf(g.games_count), g.games_count === 1 ? "juego" : "juegos"], [nf(g.days_played), g.days_played === 1 ? "día jugando" : "días jugando"]];
+  if (t1) tiles.push([`${hrs(t1.minutes)} h`, `en ${t1.name}`]);
+  if (g.best_week) tiles.push([`${hrs(g.best_week.minutes)} h`, `en tu mejor semana (la ${g.best_week.week}.ª)`]);
+  if (g.best_day) tiles.push([`${hrs(g.best_day.minutes)} h`, `el ${day(g.best_day.day, LONG)}`]);
+  if (g.days_played) tiles.push([`${hrs(g.minutes / g.days_played)} h`, "de media el día que juegas"]);
+  $("gTiles").innerHTML = tiles.map(([b, s]) => `<div class="tile"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  $("gWeeks").closest(".card").classList.toggle("hidden", !g.weeks); $("gMonths").closest(".card").classList.toggle("hidden", !g.months);
+  if (g.weeks) $("gWeeks").innerHTML = bars(g.weeks.map((m) => Math.round(m / 6) / 10), g.weeks.map((_, i) => (i % 4 ? "" : String(i + 1))), undefined, (v) => `${nf(v)} h`);
+  if (g.months) $("gMonths").innerHTML = bars(g.months.map((m) => Math.round(m / 6) / 10), ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], undefined, (v) => `${nf(v)} h`);
+  // Las cabeceras de juego salen del CDN público de Steam (si no cargan, se quedan en color)
+  $("gTop").innerHTML = g.top.map((t) => `<li><div class="grow"><img class="gart" loading="lazy" alt="" referrerpolicy="no-referrer"
+    src="https://cdn.cloudflare.steamstatic.com/steam/apps/${Number(t.appid)}/capsule_184x69.jpg" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'gart'}))">
+    <span><b>${esc(t.name)}</b></span><span class="n">${hrs(t.minutes)} h</span></div></li>`).join("")
     || "<li class='muted'>Aún no hay horas nuevas: vuelve mañana.</li>";
 });
+$("gyear").addEventListener("change", (e) => { sel.year = e.target.value; $("year").value = sel.year; loadGames(); });
+$("gamesGo").addEventListener("click", () => show("fuentes"));
 const loadOtd = run(async () => {
   const o = await api(`/onthisday?${userQ()}`);
   $("otdCard").classList.toggle("hidden", !o.years.length);

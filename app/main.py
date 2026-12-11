@@ -29,7 +29,7 @@ import time
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from functools import lru_cache
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
@@ -1650,7 +1650,7 @@ def poll_steam(only: int | None = None, now: datetime | None = None) -> None:
 def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
     rows = c.execute("SELECT day, appid, name, minutes FROM steam WHERE user_id=? ORDER BY appid, day", (uid,)).fetchall()
     first = min((r["day"] for r in rows), default=None)
-    months, games, prev = [0] * 12, {}, {}
+    months, weeks, games, prev, days = [0] * 12, [0] * 53, {}, {}, {}
     for r in rows:
         # El primer apunte es el punto de partida (no se sabe cuándo se jugó); un juego que aparece después
         # (comprado o jugado por primera vez) cuenta entero ese día.
@@ -1659,6 +1659,10 @@ def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
         if delta <= 0 or (year != "all" and r["day"][:4] != year):
             continue
         months[int(r["day"][5:7]) - 1] += delta
+        d = date.fromisoformat(r["day"])
+        # Semana del año: la 1 empieza el 1 de enero (así no hay semanas de otro año)
+        weeks[min(52, (d.timetuple().tm_yday - 1) // 7)] += delta
+        days[r["day"]] = days.get(r["day"], 0) + delta
         g = games.setdefault(r["appid"], {"appid": r["appid"], "name": r["name"], "minutes": 0})
         g["minutes"] += delta
         g["name"] = r["name"]
@@ -1666,7 +1670,10 @@ def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
     acc = c.execute("SELECT steamid, persona, connected_at, last_poll, error FROM steam_accounts WHERE user_id=?", (uid,)).fetchone()
     return {"connected": bool(acc), "persona": acc and acc["persona"], "error": acc and acc["error"],
             "last_poll": fmt_ts(acc and acc["last_poll"]), "since": first, "minutes": sum(months),
-            "months": months if year != "all" else None, "top": top[:10], "games_count": len(top)}
+            "months": months if year != "all" else None, "top": top[:10], "games_count": len(top),
+            "weeks": weeks if year != "all" else None, "days_played": len(days),
+            "best_week": ({"week": weeks.index(max(weeks)) + 1, "minutes": max(weeks)} if year != "all" and max(weeks) else None),
+            "best_day": ({"day": k, "minutes": v} if (k := max(days, key=days.get, default=None)) and (v := days[k]) else None)}
 
 
 @app.get("/api/steam")

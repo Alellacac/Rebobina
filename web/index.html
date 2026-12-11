@@ -23,7 +23,8 @@
   </header>
 
   <nav class="tabs" id="tabs" aria-label="Secciones">
-    <button class="tab on" data-tab="wrap"><span>🎧</span>Tu año</button>
+    <button class="tab on" data-tab="wrap"><span>🎧</span>Música</button>
+    <button class="tab" data-tab="juegos"><span>🎮</span>Juegos</button>
     <button class="tab" data-tab="recent"><span>🕒</span>Historial</button>
     <button class="tab" data-tab="fuentes"><span>🔌</span>Fuentes</button>
     <button class="tab hidden" data-tab="admin" id="adminTab"><span>⚙️</span>Admin</button>
@@ -101,15 +102,6 @@
 
         <div class="card"><h2>✨ Momentos</h2><div class="moments" id="moments"></div></div>
 
-        <div class="card hidden" id="gamesCard">
-          <h2>🎮 Tus juegos</h2>
-          <p class="muted small" id="gamesSince"></p>
-          <div class="grid2">
-            <div><h3>Horas por mes</h3><div class="bars" id="gamesMonths"></div></div>
-            <div><h3>Los que más</h3><ol class="rank" id="gamesTop"></ol></div>
-          </div>
-        </div>
-
         <div class="card hidden" id="otdCard"><h2>⏪ Hace un año…</h2><div id="otd" class="otd"></div></div>
 
         <div class="card">
@@ -136,6 +128,30 @@
     </section>
 
     <!-- HISTORIAL -->
+    <section id="tab-juegos" class="pane hidden">
+      <div class="filters"><label><span>Año</span><select id="gyear"></select></label></div>
+      <div class="card hidden" id="gamesOff">
+        <h2>🎮 Conecta Steam</h2>
+        <p>Rebobina apunta cada día las horas de tus juegos de Steam. Conéctalo en <b>Fuentes</b> y desde mañana verás aquí tus horas, semanas y juegos.</p>
+        <button class="btn" id="gamesGo">Ir a Fuentes</button>
+      </div>
+      <div id="gamesBody" class="hidden">
+        <div class="cover cover-games">
+          <div class="cover-text">
+            <p class="kicker" id="gKicker"></p>
+            <p class="cover-big"><b id="gHours">0</b><span>horas jugando</span></p>
+            <p id="gSince"></p>
+          </div>
+        </div>
+        <div class="tiles" id="gTiles"></div>
+        <div class="card"><h2>📅 Horas por semana</h2><div class="bars weeks" id="gWeeks"></div></div>
+        <div class="grid2">
+          <div class="card"><h2>🗓️ Horas por mes</h2><div class="bars" id="gMonths"></div></div>
+          <div class="card"><h2>🏆 Los que más</h2><ol class="rank games" id="gTop"></ol></div>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-recent" class="pane hidden">
       <div class="card">
         <h2>🕒 Últimas escuchas</h2>

@@ -151,7 +151,7 @@ clave normalizada:
 
 ## 5. Cómo se exporta y se hacen historias
 
-- **Historias** (Tu año › «Ver tus historias»): hasta 16 de 1080×1920 al estilo de Rebobina: colores planos, letra
+- **Historias** (Música › «Ver tus historias»): hasta 16 de 1080×1920 al estilo de Rebobina: colores planos, letra
   Archivo, formas que giran y carátulas reales. Se ven animadas; se toca a los lados para cambiar y se mantiene para
   pausar. «Compartir esta», «Todas (PNG)» y **«🎬 Vídeo»** (todas seguidas, 3,5 s cada una; MP4 si el navegador sabe
   —Safari, Chrome nuevo— o WebM). En el móvil se abre el menú de compartir (Instagram, WhatsApp…).

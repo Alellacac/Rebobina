@@ -558,6 +558,10 @@ def test_steam_horas_por_mes(wr, monkeypatch):
     g = c.get("/api/steam?year=2099", headers=H("ana")).json()
     assert g["months"][2] == 210 and g["months"][3] == 60 and g["minutes"] == 270
     assert [t["name"] for t in g["top"]] == ["Hades", "Balatro"] and g["top"][0]["minutes"] == 180
+    # 2 de marzo es la semana 9 (día 61); 1 de abril, la 13 (día 91)
+    assert g["weeks"][8] == 210 and g["weeks"][12] == 60 and g["best_week"] == {"week": 9, "minutes": 210}
+    assert g["days_played"] == 2 and g["best_day"] == {"day": "2099-03-02", "minutes": 210}
+    assert c.get("/api/steam?year=all", headers=H("ana")).json()["weeks"] is None
     assert c.get("/api/steam", headers=H("pepe")).json()["connected"] is False
 
 
