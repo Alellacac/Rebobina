@@ -548,10 +548,11 @@
   <!-- Playlist -->
   <dialog id="plDialog" class="sheet small-sheet" aria-labelledby="plTitle">
     <h2 id="plTitle">＋ Tu top del año como playlist</h2>
-    <p class="small">Una lista con tus 50 canciones más escuchadas del año. Si ya la habías creado, se rehace con lo último.</p>
+    <p class="small" id="plText"></p>
     <div class="actions left">
       <button class="btn" id="plJellyfin">En Jellyfin</button>
       <button class="btn sp" id="plSpotify">En Spotify</button>
+      <button class="btn" id="plCsv">⬇️ Descargar (CSV)</button>
       <button class="btn ghost" id="plClose">Cancelar</button>
     </div>
     <p class="muted small" id="plMsg"></p>

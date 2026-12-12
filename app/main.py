@@ -1141,7 +1141,7 @@ def art(kind: str, rid: int, x_auth_user: str | None = Header(default=None),
 
 # ------------------------------------------------------------------------------------- ficha y «hace un año» ---
 @app.get("/api/detail")
-def detail(kind: str, id: int, year: str = "all", user: str | None = None, x_auth_user: str | None = Header(default=None),
+def detail(kind: str, id: int, year: str = "all", source: str = "all", user: str | None = None, x_auth_user: str | None = Header(default=None),
            x_auth_admin: str | None = Header(default=None)) -> dict[str, Any]:
     """Ficha de una canción, un artista o un álbum (id = una de sus canciones): totales, puesto, primera y última vez,
     meses y (artista y álbum) sus canciones."""
@@ -1154,14 +1154,20 @@ def detail(kind: str, id: int, year: str = "all", user: str | None = None, x_aut
             if kind in ("track", "artist", "album") else None
     if not r:
         raise HTTPException(404, "No se encuentra")
-    rows = rows_for(target, year)
+    if source != "all" and source not in SRC:
+        raise HTTPException(400, "Esa fuente no existe")
+    rows = rows_for(target, year, source)
     keys = Keys(rows)
     of = {"track": keys.track, "album": keys.album, "artist": lambda x: keys.artist(x["artist"])}[kind]
+    # El puesto se cuenta igual que las listas: sin «Various Artists» ni escuchas sin artista o sin álbum
+    counts = {"track": lambda x: True, "album": lambda x: bool(x["album"]),
+              "artist": lambda x: bool(x["artist"]) and keys.artist(x["artist"]) not in _VARIOUS}[kind]
     key = of({"track": r[0], "album": r[0], "artist": r[0] if kind == "artist" else r[1]})
     totals: Counter = Counter()
     mine, songs, months = [], Counter(), Counter()
     for x in rows:
-        totals[of(x)] += x["ms"]
+        if counts(x):                     # artistas por minutos; canciones y álbumes por escuchas (como sus listas)
+            totals[of(x)] += x["ms"] if kind == "artist" else x["n"]
         if of(x) == key:
             mine.append(x)
             songs[(norm(x["track"]), x["track"], x["track_id"])] += x["n"]
@@ -1204,29 +1210,32 @@ def onthisday(user: str | None = None, x_auth_user: str | None = Header(default=
 
 
 # ----------------------------------------------------------------------------------------------- playlists ---
-def top_for_playlist(name: str, year: str, limit: int = 50) -> list[sqlite3.Row]:
-    lo, hi = year_bounds(int(year)) if year != "all" else (1, 1 << 40)
+def top_for_playlist(name: str, year: str, limit: int = 50) -> list[dict[str, Any]]:
+    """Las mismas canciones y en el mismo orden que «Tus canciones» (variantes juntas), con su id de Jellyfin y Spotify."""
+    out = []
     with db() as c:
-        return c.execute("SELECT MIN(t.id) AS id, t.track, t.artist, MAX(t.jf_item) AS jf_item, MAX(t.sp_id) AS sp_id "
-                         "FROM plays p JOIN tracks t ON t.id=p.track_id JOIN users u ON u.id=p.user_id WHERE u.name=? "
-                         "AND p.ts>=? AND p.ts<? GROUP BY t.track, t.artist ORDER BY SUM(p.n) DESC, SUM(p.ms) DESC LIMIT ?",
-                         (name, lo, hi, limit)).fetchall()
+        for t in summary(name, year, "all", top=limit)["top_tracks"]:
+            r = c.execute("SELECT track, artist FROM tracks WHERE id=?", (t["id"],)).fetchone()
+            ids = c.execute("SELECT MAX(jf_item), MAX(sp_id) FROM tracks WHERE id=? OR (track=? AND artist=?)",
+                            (t["id"], r["track"], r["artist"])).fetchone()
+            out.append({"track": t["track"], "artist": t["artist"], "jf_item": ids[0], "sp_id": ids[1]})
+    return out
 
 
 @app.post("/api/playlist")
 def playlist(body: dict[str, Any] = Body(...), x_auth_user: str | None = Header(default=None),
              x_auth_admin: str | None = Header(default=None)) -> dict[str, Any]:
-    """Crea (o rehace) la lista «Tu top del año» con tus 50 canciones más escuchadas, en Jellyfin o en Spotify."""
+    """Crea (o rehace) la lista con tus 50 canciones más escuchadas del año (o de siempre), en Jellyfin o en Spotify."""
     user = who(x_auth_user, x_auth_admin)
     year, target = str(body.get("year") or ""), body.get("target")
-    if not re.fullmatch(r"20\d\d", year):
+    if not re.fullmatch(r"20\d\d", year) and year != "all":
         raise HTTPException(400, "Elige un año")
     if target not in ("jellyfin", "spotify"):
         raise HTTPException(400, "Elige Jellyfin o Spotify")
     top = top_for_playlist(user, year)
     if not top:
-        raise HTTPException(400, f"No hay escuchas en {year}")
-    name = f"Tu top de {year} · Rebobina"
+        raise HTTPException(400, f"No hay escuchas en {year}" if year != "all" else "Aún no hay escuchas")
+    name = f"Tu top de {year} · Rebobina" if year != "all" else "Tu top de siempre · Rebobina"
     with db() as c:
         uid = user_id(c, user)
         key = f"pl:{target}:{uid}:{year}"
@@ -1273,7 +1282,7 @@ def playlist(body: dict[str, Any] = Body(...), x_auth_user: str | None = Header(
                     new = None              # la borraron: se crea otra
             if not new:
                 new = spotify.call(acc, "POST", "/me/playlists", json={
-                    "name": name, "public": False, "description": "Tus canciones más escuchadas del año (Jellyfin + Spotify)."})["id"]
+                    "name": name, "public": False, "description": "Tus canciones más escuchadas (Jellyfin + Spotify), según Rebobina."})["id"]
                 spotify.call(acc, "POST", f"/playlists/{new}/items", json={"uris": uris[:100]})
         except spotify.SpotifyError as exc:
             raise HTTPException(502, str(exc)) from None

@@ -124,7 +124,7 @@ const loadWrap = run(async () => {
     + (w.minutes >= 1440 ? `Son ${nf((w.minutes / 1440).toFixed(1))} días enteros de música.` : `Son ${pl(Math.round(w.minutes / 60), "hora", "horas")} de música.`);
   const pics = [...w.top_tracks.map((t) => ["t", t.id]), ...w.top_albums.map((a) => ["t", a.id]), ...w.top_artists.map((a) => ["a", a.id])];
   $("collage").innerHTML = Array.from({ length: 16 }, (_, i) => { const p = pics[i % Math.max(1, pics.length)]; return `<i style="${p ? `background-image:url('api/art/${p[0]}/${p[1]}')` : ""}"></i>`; }).join("");
-  $("playlistBtn").classList.toggle("hidden", all || !!sel.user);
+  $("playlistBtn").classList.toggle("hidden", !!sel.user);
   // Oyente y números
   $("listener").classList.toggle("hidden", !w.listener);
   if (w.listener) { $("lEmoji").textContent = w.listener.emoji; $("lType").textContent = w.listener.type; $("lWhy").textContent = w.listener.why; }
@@ -219,7 +219,7 @@ $("source").addEventListener("click", (e) => { const b = e.target.closest("butto
 // ---- Ficha de canción o artista ----
 document.addEventListener("click", run(async (e) => {
   const b = e.target.closest("button[data-kind]"); if (!b) return;
-  const { kind, id } = b.dataset, d = await api(`/detail?kind=${kind}&id=${id}&year=${sel.year}${userQ()}`);
+  const { kind, id } = b.dataset, d = await api(`/detail?kind=${kind}&id=${id}&year=${sel.year}&source=${sel.source}${userQ()}`);
   const s = $("sheet"); s.classList.toggle("artist", kind === "artist");
   $("sheetImg").src = `api/art/${kind === "artist" ? "a" : "t"}/${id}`;
   $("sheetKind").textContent = { artist: "Artista", album: "Álbum", track: "Canción" }[kind];
@@ -267,11 +267,22 @@ for (const d of [$("sheet"), $("plDialog"), $("allDialog")]) d.addEventListener(
 
 // ---- Playlist «Tu top del año» ----
 $("playlistBtn").addEventListener("click", () => {
+  const yl = sel.year === "all" ? "de siempre" : `de ${sel.year}`;
+  $("plTitle").textContent = `＋ Tu top ${yl} como playlist`;
+  $("plText").textContent = `Tus 50 canciones más escuchadas ${yl}, en el mismo orden que «Tus canciones». Si ya la habías creado, se rehace con lo último.`;
   $("plMsg").textContent = me.spotify.connected ? "" : "Para crearla en Spotify, primero conecta tu cuenta en Música › Fuentes.";
   $("plSpotify").disabled = !me.spotify.connected; $("plJellyfin").disabled = !me.jellyfin_users.length;
   $("plDialog").showModal();
 });
 $("plClose").addEventListener("click", () => $("plDialog").close());
+$("plCsv").addEventListener("click", run(async () => {
+  const items = (await api(`/top/tracks?year=${sel.year}&source=all`)).items.slice(0, 50);
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "\ufeffpuesto,canción,artista,escuchas,minutos\n" + items.map((t, i) => [i + 1, q(t.track), q(t.artist), t.plays, t.minutes].join(",")).join("\n") + "\n";
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })),
+    download: `rebobina-top-${sel.year === "all" ? "siempre" : sel.year}.csv` });
+  a.click(); URL.revokeObjectURL(a.href);
+}));
 for (const target of ["jellyfin", "spotify"]) {
   $(target === "jellyfin" ? "plJellyfin" : "plSpotify").addEventListener("click", run(async (e) => {
     e.target.disabled = true; $("plMsg").textContent = "Creando la lista…";

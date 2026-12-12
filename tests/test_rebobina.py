@@ -585,3 +585,24 @@ def test_various_artists_no_es_un_artista(wr):
     c.post("/api/import", headers=H("ana"), json={"source": "spotify", "plays": plays})
     w = c.get("/api/wrap?year=2026", headers=H("ana")).json()
     assert [a["artist"] for a in w["top_artists"]] == ["Daft Punk"] and w["plays"] == 6
+
+
+def test_el_puesto_de_la_ficha_es_el_de_la_lista(wr, monkeypatch):
+    """«Various Artists» no sale en «Tus artistas»: tampoco puede quitarle el n.º 1 a nadie en la ficha. Y una canción
+    tiene el mismo puesto en la ficha que en su lista (por escuchas, no por minutos)."""
+    m, c = wr
+    base = int(datetime(2026, 6, 1, 12, tzinfo=timezone.utc).timestamp())
+    plays = [{"ts": base + i * 600, "ms": 200000, "track": f"Recopilada {i}", "artist": "Various Artists", "album": "Éxitos"} for i in range(9)]
+    plays += [{"ts": base + 9000 + i * 600, "ms": 180000, "track": "Corta", "artist": "Uno", "album": "A"} for i in range(5)]
+    plays += [{"ts": base + 20000 + i * 600, "ms": 600000, "track": "Larga", "artist": "Dos", "album": "B"} for i in range(2)]
+    assert c.post("/api/import", headers=H("ana"), json={"source": "spotify", "plays": plays}).json()["added"] == 16
+    w = c.get("/api/wrap?year=2026&source=all", headers=H("ana")).json()
+    top_a = w["top_artists"][0]
+    assert top_a["artist"] == "Dos"
+    assert c.get(f"/api/detail?kind=artist&id={top_a['id']}&year=2026", headers=H("ana")).json()["rank"] == 1
+    corta = next(t for t in w["top_tracks"] if t["track"] == "Corta")
+    assert w["top_tracks"][0]["track"] == "Corta"
+    assert c.get(f"/api/detail?kind=track&id={corta['id']}&year=all", headers=H("ana")).json()["rank"] == 1
+    assert c.get(f"/api/detail?kind=track&id={corta['id']}&year=all&source=jellyfin", headers=H("ana")).json()["rank"] is None
+    top = m.top_for_playlist("ana", "all")
+    assert [t["track"] for t in top][:2] == ["Corta", "Larga"], "la playlist sigue el orden de «Tus canciones»"
