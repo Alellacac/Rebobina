@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS sleep (user_id INTEGER NOT NULL, start INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS steps (user_id INTEGER NOT NULL, day TEXT NOT NULL, steps INTEGER NOT NULL, meters INTEGER,
   PRIMARY KEY (user_id, day)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS rhr (user_id INTEGER NOT NULL, day TEXT NOT NULL, bpm INTEGER NOT NULL, PRIMARY KEY (user_id, day)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS health (user_id INTEGER NOT NULL, day TEXT NOT NULL, metric TEXT NOT NULL, value REAL NOT NULL,
+  PRIMARY KEY (user_id, day, metric)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS workouts (user_id INTEGER NOT NULL, start INTEGER NOT NULL, end INTEGER, sport TEXT NOT NULL,
+  secs INTEGER, meters REAL, kcal REAL, avg_hr INTEGER, max_hr INTEGER, PRIMARY KEY (user_id, start)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created INTEGER NOT NULL, started INTEGER,
   finished INTEGER, dest TEXT, text TEXT, state TEXT, kind TEXT);
 CREATE TABLE IF NOT EXISTS pc_up (ts INTEGER PRIMARY KEY, awake INTEGER NOT NULL);
@@ -120,12 +124,55 @@ MI_STATE = {2: "deep", 3: "light", 4: "rem", 5: "awake"}       # «state» de ca
 
 
 class Found:
-    """Lo que sale de un archivo: noches, pasos por día y pulso en reposo por día."""
+    """Lo que sale de un archivo: noches, pasos, pulso, entrenos… por día."""
     def __init__(self) -> None:
         self.sleeps: list[dict] = []
         self.steps: dict[str, list[float]] = defaultdict(lambda: [0, 0.0])   # día → [pasos, metros]
         self.rhr: dict[str, int] = {}
         self.keys: Counter = Counter()
+        # Mi Fitness apunta los pasos de cada aparato (reloj y móvil) por separado: sumarlos contaría dos veces el
+        # mismo paseo. Se suma por aparato y cada día se queda el que más trae (como hace la app).
+        self.dev: dict[tuple[str, str], list] = defaultdict(lambda: [0, 0.0, [0] * 24, 0.0])  # (día, aparato) → pasos, metros, por hora, kcal
+        self.seen: set[tuple[str, str, int]] = set()                                       # filas repetidas
+        self.hr: dict[str, list[float]] = defaultdict(lambda: [0.0, 0, 999, 0])            # día → suma, n, mín, máx
+        self.spo2: dict[str, list[float]] = defaultdict(list)
+        self.stress: dict[str, list[float]] = defaultdict(list)
+        self.daily: dict[str, dict[str, float]] = defaultdict(dict)                       # día → peso, grasa, vo2…
+        self.hours: dict[str, list[int]] = {}
+        self.kcal: dict[str, float] = {}
+        self.workouts: list[dict] = []
+
+    def finish(self) -> None:
+        best: dict[str, list] = {}
+        for (d, _), v in self.dev.items():
+            if v[0] > best.get(d, [0])[0]:
+                best[d] = v
+            if v[3] > self.kcal.get(d, 0):
+                self.kcal[d] = v[3]
+        for d, v in best.items():
+            if v[0] > self.steps[d][0]:
+                self.steps[d] = [v[0], v[1]]
+                self.hours[d] = v[2]
+        self.dev.clear(); self.seen.clear()
+
+    def metrics(self) -> dict[str, dict[str, float]]:
+        """Día → {métrica: valor}, para guardar en la tabla health."""
+        out: dict[str, dict[str, float]] = defaultdict(dict)
+        for d, (s, n, lo, hi) in self.hr.items():
+            if n:
+                out[d].update(hr_avg=round(s / n), hr_min=lo, hr_max=hi)
+        for d, v in self.spo2.items():
+            out[d].update(spo2=round(statistics.mean(v), 1), spo2_min=min(v))
+        for d, v in self.stress.items():
+            out[d]["stress"] = round(statistics.mean(v))
+        for d, v in self.kcal.items():
+            if v:
+                out[d]["kcal"] = round(v)
+        for d, h in self.hours.items():
+            out[d].update({f"h{i:02d}": n for i, n in enumerate(h) if n})
+        for d, v in self.daily.items():
+            out[d].update(v)
+        return out
 
 
 def epoch(v: Any) -> int | None:
@@ -201,10 +248,14 @@ def from_json(obj: Any, source: str, f: Found) -> None:
             from_json(v, source, f)
 
 
-def mi_row(key: str, t: Any, value: str, f: Found, only_sleep: bool) -> None:
+MI_KEYS = {"steps", "calories", "resting_heart_rate", "heart_rate", "single_heart_rate", "spo2", "single_spo2", "stress",
+           "single_stress", "weight", "vo2_max"}
+
+
+def mi_row(key: str, t: Any, value: str, f: Found, only_sleep: bool, sid: str = "") -> None:
     key = key.strip().lower()
     f.keys[key] += 1
-    if "sleep" not in key and (only_sleep or key not in ("steps", "resting_heart_rate")):
+    if "sleep" not in key and (only_sleep or key not in MI_KEYS):
         return
     try:
         v = json.loads(value)
@@ -212,18 +263,87 @@ def mi_row(key: str, t: Any, value: str, f: Found, only_sleep: bool) -> None:
         return
     if "sleep" in key:
         from_json(v, "mifitness", f)
-    elif isinstance(v, dict) and key == "steps":
-        ts = epoch(v.get("time")) or epoch(t)
-        n = num(v.get("steps")) or 0
-        if ts and 0 < n < 50_000:                # cada fila es un minuto (o un rato): se suman
-            d = f.steps[day_of(ts)]
-            d[0] += n
-            d[1] += num(v.get("distance")) or 0
-    elif isinstance(v, dict) and key == "resting_heart_rate":
-        ts = epoch(v.get("date_time")) or epoch(v.get("time")) or epoch(t)
+        return
+    if not isinstance(v, dict):
+        return
+    ts = epoch(v.get("time")) or epoch(v.get("date_time")) or epoch(t)
+    if not ts:
+        return
+    day = day_of(ts)
+    if key in ("steps", "calories"):            # cada fila es un minuto (o un rato) de un aparato: se suman
+        if (key, sid, ts) in f.seen:
+            return
+        f.seen.add((key, sid, ts))
+        d = f.dev[(day, sid)]
+        if key == "steps":
+            n = num(v.get("steps")) or 0
+            if 0 < n < 50_000:
+                d[0] += n
+                d[1] += num(v.get("distance")) or 0
+                d[2][local(ts).hour] += int(n)
+        else:
+            k = num(v.get("calories")) or 0
+            if 0 < k < 5_000:
+                d[3] += k
+    elif key == "resting_heart_rate":
         bpm = num(v.get("bpm"))
-        if ts and bpm and 25 <= bpm <= 150:
-            f.rhr[day_of(ts)] = round(bpm)
+        if bpm and 25 <= bpm <= 150:
+            f.rhr[day] = round(bpm)
+    elif key in ("heart_rate", "single_heart_rate"):
+        bpm = num(v.get("bpm"))
+        if bpm and 20 <= bpm <= 250:
+            h = f.hr[day]
+            h[0] += bpm; h[1] += 1; h[2] = min(h[2], bpm); h[3] = max(h[3], bpm)
+    elif key in ("spo2", "single_spo2"):
+        x = num(v.get("spo2"))
+        if x and 50 <= x <= 100:
+            f.spo2[day].append(x)
+    elif key in ("stress", "single_stress"):
+        x = num(v.get("stress"))                  # shortcut: campo «stress» (1-100) supuesto, sin copia real que lo confirme
+        if x and 0 < x <= 100:
+            f.stress[day].append(x)
+    elif key == "weight":
+        kg, fat = num(v.get("weight")), num(v.get("body_fat_rate"))
+        if kg and 20 <= kg <= 300:
+            f.daily[day]["weight"] = round(kg, 1)
+            if fat and 2 <= fat <= 70:
+                f.daily[day]["fat"] = round(fat, 1)
+    elif key == "vo2_max":
+        x = num(v.get("vo2_max"))
+        if x and 10 <= x <= 95:
+            f.daily[day]["vo2"] = round(x)
+
+
+SPORTS = {"outdoor_running": "Correr", "indoor_running": "Cinta", "trail_running": "Trail", "outdoor_walking": "Caminar",
+          "indoor_walking": "Caminar (dentro)", "hiking": "Senderismo", "mountaineering": "Montaña", "outdoor_riding": "Bici",
+          "indoor_riding": "Bici estática", "pool_swimming": "Natación", "open_water_swimming": "Aguas abiertas",
+          "free_training": "Entreno libre", "dumbbell_training": "Pesas", "strength_training": "Fuerza", "hiit": "HIIT",
+          "yoga": "Yoga", "pilates": "Pilates", "elliptical": "Elíptica", "rowing_machine": "Remo", "rope_skipping": "Comba",
+          "basketball": "Baloncesto", "football": "Fútbol", "soccer": "Fútbol", "badminton": "Bádminton", "tennis": "Tenis",
+          "table_tennis": "Ping-pong", "padel": "Pádel", "climbing": "Escalada", "dance": "Baile", "stretching": "Estiramientos"}
+
+
+def sport_name(key: str) -> str:
+    k = key.strip().lower()
+    return SPORTS.get(k) or k.replace("_", " ").capitalize() or "Otro"
+
+
+def mi_sport(key: str, t: Any, value: str, f: Found) -> None:
+    """Una fila de sport_record: un entreno con su inicio, fin, duración (s), distancia (m), kcal y pulso."""
+    try:
+        v = json.loads(value)
+    except (ValueError, TypeError):
+        return
+    if not isinstance(v, dict):
+        return
+    start = epoch(v.get("start_time")) or epoch(t)
+    end = epoch(v.get("end_time"))
+    secs = num(v.get("duration")) or ((end - start) if start and end else 0)
+    if not start or not 60 <= secs <= 24 * 3600:
+        return
+    f.workouts.append({"start": start, "end": end or start + int(secs), "sport": sport_name(key), "secs": int(secs),
+                       "meters": num(v.get("distance")), "kcal": num(v.get("calories")),
+                       "avg_hr": num(v.get("avg_hrm")), "max_hr": num(v.get("max_hrm"))})
 
 
 def rows_of(text: io.TextIOBase):
@@ -234,15 +354,19 @@ def rows_of(text: io.TextIOBase):
         yield [h.strip().lstrip("\ufeff") for h in row] if i == 0 else row
 
 
-def from_csv(text: io.TextIOBase, f: Found, only_sleep: bool = False) -> None:
+def from_csv(text: io.TextIOBase, f: Found, only_sleep: bool = False, sport: bool = False) -> None:
     rows = rows_of(text)
     head = next(rows, [])
     cols = {c.lower(): i for i, c in enumerate(head) if c}
     if "key" in cols and "value" in cols:    # exportación de Mi Fitness: una fila por dato, el valor en JSON
-        ik, iv, it = cols["key"], cols["value"], cols.get("time")
+        ik, iv, it, isd = cols["key"], cols["value"], cols.get("time"), cols.get("sid")
+        get = lambda r, i: r[i] if i is not None and i < len(r) else None  # noqa: E731
         for r in rows:
             if len(r) > max(ik, iv):
-                mi_row(r[ik], r[it] if it is not None and it < len(r) else None, r[iv], f, only_sleep)
+                if sport:
+                    mi_sport(r[ik], get(r, it), r[iv], f)
+                else:
+                    mi_row(r[ik], get(r, it), r[iv], f, only_sleep, get(r, isd) or "")
         return
     col = lambda *names: next((cols[c] for c in cols for n in names if n in c), None)  # noqa: E731
     cs, ce = col("inicio", "start", "bedtime", "acost"), col("fin", "end", "wake", "despert")
@@ -320,9 +444,9 @@ def parse_file(path: str, name: str, password: str, f: Found) -> None:
             for info in infos:
                 low = info.filename.lower()
                 try:
-                    if low.endswith(".csv") and "sport_record" not in low:
-                        with z.open(info) as raw:
-                            from_csv(text_of(raw), f, only_sleep="aggregat" in low)   # el resumen diario repetiría los pasos
+                    if low.endswith(".csv"):
+                        with z.open(info) as raw:   # el resumen diario («aggregated») repetiría los pasos: de ahí solo el sueño
+                            from_csv(text_of(raw), f, only_sleep="aggregat" in low, sport="sport_record" in low)
                     elif low.endswith((".db", ".sqlite")):
                         with tempfile.NamedTemporaryFile(suffix=".db", dir=tmp_dir()) as t, z.open(info) as raw:
                             shutil.copyfileobj(raw, t); t.flush()
@@ -346,7 +470,8 @@ def parse_file(path: str, name: str, password: str, f: Found) -> None:
             raise HTTPException(400, "Ese JSON no se puede leer") from None
     else:
         with open(path, "rb") as raw:
-            from_csv(text_of(raw), f)
+            from_csv(text_of(raw), f, sport="sport_record" in name.lower())
+    f.finish()
 
 
 def tmp_dir() -> str:
@@ -403,7 +528,7 @@ async def sleep_import(request: Request, x_auth_user: str | None = Header(defaul
             raise HTTPException(400, "El archivo está vacío")
         # el navegador manda nombre y contraseña con encodeURIComponent (las cabeceras solo llevan ASCII)
         await asyncio.to_thread(parse_file, t.name, unquote(x_file_name or ""), unquote(x_zip_password or ""), f)
-    if not f.sleeps and not f.steps and not f.rhr:
+    if not f.sleeps and not f.steps and not f.rhr and not f.workouts and not f.metrics():
         seen = ", ".join(k for k, _ in f.keys.most_common(8))
         raise HTTPException(400, "No he encontrado noches ni pasos en ese archivo." + (f" Trae datos de: {seen}." if seen else
                                  " Sirven la copia de Mi Fitness (el ZIP del correo), la de Health Connect o un CSV con columnas inicio y fin."))
@@ -415,11 +540,24 @@ async def sleep_import(request: Request, x_auth_user: str | None = Header(defaul
                 c.execute("INSERT OR REPLACE INTO steps VALUES (?,?,?,?)", (uid, d, int(n), int(meters)))
         for d, bpm in f.rhr.items():
             c.execute("INSERT OR REPLACE INTO rhr VALUES (?,?,?)", (uid, d, bpm))
+        mets = f.metrics()
+        for d, m in mets.items():
+            if any(k.startswith("h") and k[1:].isdigit() for k in m):    # la copia nueva manda: fuera las horas viejas del día
+                c.execute("DELETE FROM health WHERE user_id=? AND day=? AND metric GLOB 'h[0-9][0-9]'", (uid, d))
+            c.executemany("INSERT OR REPLACE INTO health VALUES (?,?,?,?)", [(uid, d, k, v) for k, v in m.items()])
+        new_w = 0
+        for w in f.workouts:
+            new_w += c.execute("INSERT OR IGNORE INTO workouts VALUES (?,?,?,?,?,?,?,?,?)",
+                               (uid, w["start"], w["end"], w["sport"], w["secs"], w["meters"], w["kcal"], w["avg_hr"], w["max_hr"])).rowcount
     days = sum(1 for v in f.steps.values() if v[0])
+    hr_days = sum(1 for m in mets.values() if "hr_avg" in m)
     parts = [f"{added} noches nuevas" + (f" ({repeated} ya estaban)" if repeated else "") if added or repeated else "",
-             f"pasos de {days} días" if days else "", f"pulso en reposo de {len(f.rhr)} días" if f.rhr else ""]
+             f"pasos de {days} días" if days else "", f"pulso de {hr_days} días" if hr_days else "",
+             f"pulso en reposo de {len(f.rhr)} días" if f.rhr else "",
+             f"{new_w} entrenos nuevos" if new_w else "", f"{len(f.workouts) - new_w} entrenos que ya estaban" if len(f.workouts) > new_w else ""]
     msg = "Listo: " + ", ".join(p for p in parts if p) + "."
-    return {"added": added, "repeated": repeated, "step_days": days, "rhr_days": len(f.rhr), "message": msg}
+    return {"added": added, "repeated": repeated, "step_days": days, "rhr_days": len(f.rhr), "hr_days": hr_days,
+            "workouts": new_w, "message": msg}
 
 
 @router.delete("/api/sleep")
@@ -429,7 +567,8 @@ def sleep_delete(x_auth_user: str | None = Header(default=None), x_auth_admin: s
         uid = M.user_id(c, name)
         n = c.execute("DELETE FROM sleep WHERE user_id=?", (uid,)).rowcount
         d = c.execute("DELETE FROM steps WHERE user_id=?", (uid,)).rowcount
-        c.execute("DELETE FROM rhr WHERE user_id=?", (uid,))
+        for t in ("rhr", "health", "workouts"):
+            c.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     return {"ok": True, "message": f"Borradas {n} noches y los pasos de {d} días."}
 
 
@@ -529,11 +668,97 @@ def steps_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any] 
         best = max(best, streak)
         prev = d
     top = max(rows, key=lambda r: r["steps"])
+    far = max(rows, key=lambda r: r["meters"] or 0)
+    days = {r["day"] for r in rows}
+    hours, hdays = [0] * 24, set()
+    kcal = []
+    for r in c.execute("SELECT day, metric, value FROM health WHERE user_id=? AND (metric GLOB 'h[0-9][0-9]' OR metric='kcal')", (uid,)):
+        if r["day"] in days:
+            if r["metric"] == "kcal":
+                kcal.append(r["value"])
+            else:
+                hours[int(r["metric"][1:])] += r["value"]; hdays.add(r["day"])
+    out.update(hours=[round(h / len(hdays)) for h in hours] if hdays else None,
+               kcal_avg=round(statistics.mean(kcal)) if kcal else None, kcal_total=round(sum(kcal)) if kcal else None,
+               far={"day": far["day"], "km": round((far["meters"] or 0) / 1000, 1)} if far["meters"] else None,
+               lazy=sum(x < 3000 for x in n))
     return {**out, "days": len(rows), "total": sum(n), "avg": round(statistics.mean(n)), "km": round(sum(r["meters"] or 0 for r in rows) / 1000),
             "best": {"day": top["day"], "steps": top["steps"]}, "pct_10k": round(100 * sum(x >= 10_000 for x in n) / len(n)), "best_streak": best,
             "months": [round(m / k) if k else 0 for m, k in zip(months, mc)] if year != "all" else None,
             "weekdays": [round(m / k) if k else 0 for m, k in zip(wd, wc)],
             "last": [{"day": r["day"], "steps": r["steps"]} for r in rows[-30:]], "since": rows[0]["day"]}
+
+
+def by_month(pairs: list[tuple[str, float]], how=statistics.mean) -> list[float | None]:
+    m: dict[int, list[float]] = defaultdict(list)
+    for d, v in pairs:
+        m[int(d[5:7]) - 1].append(v)
+    return [round(how(m[i]), 1) if m[i] else None for i in range(12)]
+
+
+def body_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
+    """Pulso, oxígeno, estrés, peso y VO2 máx por día (lo que guarda la tabla health)."""
+    got: dict[str, list[tuple[str, float]]] = defaultdict(list)
+    for r in c.execute("SELECT day, metric, value FROM health WHERE user_id=? AND metric NOT GLOB 'h[0-9][0-9]' AND metric != 'kcal' "
+                       "ORDER BY day", (uid,)):
+        if year == "all" or r["day"][:4] == year:
+            got[r["metric"]].append((r["day"], r["value"]))
+    rhr = [(r["day"], r["bpm"]) for r in c.execute("SELECT day, bpm FROM rhr WHERE user_id=? ORDER BY day", (uid,))
+           if year == "all" or r["day"][:4] == year]
+    vals = lambda k: [v for _, v in got[k]]  # noqa: E731
+    out: dict[str, Any] = {}
+    if got["hr_avg"] or rhr:
+        top = max(got["hr_max"], key=lambda x: x[1], default=None)
+        out["heart"] = {"avg": round(statistics.mean(vals("hr_avg"))) if got["hr_avg"] else None,
+                        "max": {"day": top[0], "bpm": round(top[1])} if top else None,
+                        "low": round(min(vals("hr_min"))) if got["hr_min"] else None,
+                        "rhr": round(statistics.mean(v for _, v in rhr)) if rhr else None,
+                        "rhr_best": min(rhr, key=lambda x: x[1]) if rhr else None,
+                        "rhr_months": by_month(rhr) if year != "all" and rhr else None,
+                        "months": by_month(got["hr_avg"]) if year != "all" and got["hr_avg"] else None,
+                        "days": len(got["hr_avg"])}
+    if got["spo2"]:
+        out["spo2"] = {"avg": round(statistics.mean(vals("spo2")), 1), "min": min(vals("spo2_min") or vals("spo2")),
+                       "low_days": sum(v < 95 for v in vals("spo2")), "days": len(got["spo2"])}
+    if got["stress"]:
+        out["stress"] = {"avg": round(statistics.mean(vals("stress"))), "months": by_month(got["stress"]) if year != "all" else None,
+                         "calm": min(got["stress"], key=lambda x: x[1])[0], "tense": max(got["stress"], key=lambda x: x[1])[0]}
+    if got["weight"]:
+        w = got["weight"]
+        out["weight"] = {"first": w[0], "last": w[-1], "change": round(w[-1][1] - w[0][1], 1), "min": min(vals("weight")),
+                         "max": max(vals("weight")), "months": by_month(w) if year != "all" else None, "n": len(w),
+                         "fat": got["fat"][-1][1] if got["fat"] else None}
+    if got["vo2"]:
+        out["vo2"] = {"last": got["vo2"][-1][1], "first": got["vo2"][0][1], "best": max(vals("vo2"))}
+    return out
+
+
+def workouts_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any] | None:
+    rows = [dict(r) for r in c.execute("SELECT * FROM workouts WHERE user_id=? ORDER BY start", (uid,)) if in_year(r["start"], year)]
+    if not rows:
+        return None
+    sports: dict[str, dict[str, float]] = {}
+    months, hours = [0] * 12, [0] * 24
+    for r in rows:
+        sp = sports.setdefault(r["sport"], {"n": 0, "min": 0.0, "km": 0.0})
+        sp["n"] += 1; sp["min"] += r["secs"] / 60; sp["km"] += (r["meters"] or 0) / 1000
+        d = local(r["start"])
+        months[d.month - 1] += 1; hours[d.hour] += 1
+    longest = max(rows, key=lambda r: r["secs"])
+    far = max(rows, key=lambda r: r["meters"] or 0)
+    weeks = Counter(local(r["start"]).strftime("%G-%V") for r in rows)
+    return {"n": len(rows), "hours": round(sum(r["secs"] for r in rows) / 3600, 1),
+            "km": round(sum(r["meters"] or 0 for r in rows) / 1000, 1), "kcal": round(sum(r["kcal"] or 0 for r in rows)),
+            "sports": sorted(({"name": k, "n": v["n"], "min": round(v["min"]), "km": round(v["km"], 1)} for k, v in sports.items()),
+                             key=lambda x: -x["min"]),
+            "longest": {"sport": longest["sport"], "min": round(longest["secs"] / 60), "day": day_of(longest["start"])},
+            "far": {"sport": far["sport"], "km": round(far["meters"] / 1000, 1), "day": day_of(far["start"])} if far["meters"] else None,
+            "max_hr": max((r["max_hr"] or 0 for r in rows), default=0) or None,
+            "per_week": round(len(rows) / max(1, len(weeks)), 1), "best_week": max(weeks.values()),
+            "months": months if year != "all" else None, "clock": hours,
+            "recent": [{"day": day_of(r["start"]), "sport": r["sport"], "min": round(r["secs"] / 60),
+                        "km": round((r["meters"] or 0) / 1000, 1) or None, "kcal": round(r["kcal"]) if r["kcal"] else None}
+                       for r in rows[-8:][::-1]]}
 
 
 @router.get("/api/sleep")
@@ -545,7 +770,11 @@ def sleep_status(year: str = "all", user: str | None = None, x_auth_user: str | 
         uid = M.user_id(c, name)
         out = sleep_summary(c, uid, year)
         out["steps"] = steps_summary(c, uid, year)
-        sy = {r[0][:4] for r in c.execute("SELECT day FROM steps WHERE user_id=?", (uid,))}
+        out.update(body_summary(c, uid, year))
+        out["workouts"] = workouts_summary(c, uid, year)
+        sy = {r[0][:4] for r in c.execute("SELECT day FROM steps WHERE user_id=? UNION SELECT day FROM health WHERE user_id=? "
+                                          "UNION SELECT day FROM rhr WHERE user_id=?", (uid, uid, uid))}
+        sy |= {str(local(r[0]).year) for r in c.execute("SELECT start FROM workouts WHERE user_id=?", (uid,))}
         out["years"] = sorted(set(out["years"]) | sy, reverse=True)
         return out
 

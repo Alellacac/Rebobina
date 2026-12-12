@@ -283,3 +283,7 @@ body::before{ content:""; position:fixed; inset:0; z-index:-2; pointer-events:no
   .top{ flex-wrap:wrap; } .who{ flex-wrap:wrap; margin-left:auto; }
   .seg.subnav button{ flex:1 1 0; padding:0 8px; font-size:14px; white-space:nowrap; }
 }
+.cover-heart{ background:#5a0f2a; min-height:auto; } .cover-heart::after{ display:none; } .cover-heart .cover-big b{ color:#ff8fb3; }
+.cover-work{ background:#0d3b2e; min-height:auto; } .cover-work::after{ display:none; } .cover-work .cover-big b{ color:#7cf0b8; }
+.cover-body{ background:#123a52; min-height:auto; } .cover-body::after{ display:none; } .cover-body .cover-big b{ color:#8fd8ff; }
+#healthNav{ flex-wrap:wrap; min-width:0; max-width:100%; padding:0; margin:0 0 14px; } @media (max-width:640px){ #healthNav{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; } #healthNav button{ flex:0 0 auto; } }

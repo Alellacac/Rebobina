@@ -173,3 +173,42 @@ def test_copia_real_de_mi_fitness_cifrada(wr):
     assert s["stages"] == {"deep": 12, "light": 75, "rem": 10, "awake": 2}
     assert s["steps"]["total"] == 2000 and s["steps"]["km"] == 2 and s["steps"]["rhr"] == 54, "el resumen diario no cuenta doble"
     assert c.get("/api/sleep?year=2099", headers=H("pepe")).json()["steps"] is None
+
+
+def test_mi_fitness_reloj_y_movil_no_cuentan_doble_y_cada_ano_lo_suyo(wr):
+    """El reloj (sid 9) y el móvil (sid 5) apuntan el mismo paseo: el día se queda con el aparato que más trae, no con la
+    suma. Una fila repetida no suma dos veces. Pulso, oxígeno, peso y entrenos salen por año sin mezclarse."""
+    m, c = wr
+    q = lambda d: json.dumps(d).replace('"', '""')  # noqa: E731
+    a, old = ts("2098-08-24T10:00"), ts("2097-08-24T10:00")
+    row = lambda sid, key, t, v: f'1,{sid},{key},{t},"{q(v)}",0'  # noqa: E731
+    lines = ["Uid,Sid,Key,Time,Value,UpdateTime",
+             row(9, "steps", a, {"time": a, "steps": 30000, "distance": 21000}),
+             row(9, "steps", a, {"time": a, "steps": 30000, "distance": 21000}),          # repetida
+             row(9, "steps", a + 3600, {"time": a + 3600, "steps": 2000, "distance": 1500}),
+             row(5, "steps", a, {"time": a, "steps": 31000, "distance": 22000}),          # el móvil, el mismo paseo
+             row(9, "calories", a, {"time": a, "calories": 900}),
+             row(9, "heart_rate", a, {"time": a, "bpm": 70}), row(9, "heart_rate", a + 60, {"time": a + 60, "bpm": 150}),
+             row(9, "spo2", a, {"time": a, "spo2": 97}), row(9, "weight", a, {"time": a, "weight": 72.5, "body_fat_rate": 18}),
+             row(9, "vo2_max", a, {"time": a, "vo2_max": 44}),
+             row(9, "steps", old, {"time": old, "steps": 20000, "distance": 14000})]   # otro año
+    sport = "Uid,Sid,Key,Time,Category,Value,UpdateTime\n" + \
+        f'1,9,outdoor_running,{a},run,"{q({"start_time": a, "end_time": a + 1800, "duration": 1800, "distance": 5000, "calories": 400, "avg_hrm": 150, "max_hrm": 175})}",0\n'
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("x_MiFitness_hlth_center_fitness_data.csv", "\n".join(lines) + "\n")
+        f.writestr("x_MiFitness_hlth_center_sport_record.csv", sport)
+    r = up(c, z.getvalue(), "copia.zip").json()
+    assert r["workouts"] == 1 and r["hr_days"] == 1, r
+    s = c.get("/api/sleep?year=2098", headers=H("ana")).json()
+    p = s["steps"]
+    assert p["total"] == 32000 and p["best"] == {"day": "2098-08-24", "steps": 32000}, p
+    assert p["hours"][10] == 30000 and p["hours"][11] == 2000 and p["kcal_avg"] == 900
+    assert s["heart"]["avg"] == 110 and s["heart"]["max"]["bpm"] == 150 and s["spo2"]["avg"] == 97
+    assert s["weight"]["last"][1] == 72.5 and s["vo2"]["last"] == 44
+    w = s["workouts"]
+    assert w["n"] == 1 and w["km"] == 5 and w["sports"][0]["name"] == "Correr" and w["max_hr"] == 175
+    assert c.get("/api/sleep?year=2097", headers=H("ana")).json()["workouts"] is None
+    assert c.get("/api/sleep?year=2097", headers=H("ana")).json()["steps"]["best"]["steps"] == 20000
+    assert set(s["years"]) >= {"2098", "2097"}
+    assert up(c, z.getvalue(), "copia.zip").json()["workouts"] == 0, "el mismo entreno no se repite"

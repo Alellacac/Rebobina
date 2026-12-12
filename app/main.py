@@ -1671,6 +1671,7 @@ def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
     top = sorted(games.values(), key=lambda g: -g["minutes"])
     acc = c.execute("SELECT steamid, persona, connected_at, last_poll, error FROM steam_accounts WHERE user_id=?", (uid,)).fetchone()
     return {"connected": bool(acc), "persona": acc and acc["persona"], "error": acc and acc["error"],
+            "years": sorted({r["day"][:4] for r in rows}, reverse=True),
             "last_poll": fmt_ts(acc and acc["last_poll"]), "since": first, "minutes": sum(months),
             "months": months if year != "all" else None, "top": top[:10], "games_count": len(top),
             "weeks": weeks if year != "all" else None, "days_played": len(days),

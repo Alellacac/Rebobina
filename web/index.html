@@ -180,7 +180,11 @@
 
     <section id="tab-sueno" class="pane hidden">
       <div class="filters"><label><span>Año</span><select id="syear" class="yearsel"></select></label></div>
-      <div id="sleepBody" class="hidden">
+      <nav class="seg subnav" id="healthNav" aria-label="Salud">
+        <button data-part="sueno">🌙 Sueño</button><button data-part="pasos">👟 Pasos</button><button data-part="corazon">❤️ Corazón</button>
+        <button data-part="entrenos">🏃 Entrenos</button><button data-part="cuerpo">⚖️ Cuerpo</button><button data-part="subir">⬆️ Subir datos</button>
+      </nav>
+      <div id="sleepBody" class="hidden" data-part="sueno">
         <div class="cover cover-sleep">
           <div class="cover-text">
             <p class="kicker" id="sKicker"></p>
@@ -198,7 +202,7 @@
         </div>
         <div class="card"><h2>🛏️ A qué hora te acuestas</h2><div class="bars" id="sBed"></div></div>
       </div>
-      <div id="stepsBody" class="hidden">
+      <div id="stepsBody" class="hidden" data-part="pasos">
         <div class="cover cover-steps">
           <div class="cover-text">
             <p class="kicker" id="pKicker"></p>
@@ -213,11 +217,55 @@
           <div class="card" id="pMonthsCard"><h2>📅 Pasos por mes</h2><div class="bars" id="pMonths"></div><p class="small muted">Media al día.</p></div>
           <div class="card"><h2>📆 Según el día</h2><div class="bars" id="pWeek"></div></div>
         </div>
+        <div class="card hidden" id="pHoursCard"><h2>⏰ A qué hora andas</h2><div class="bars" id="pHours"></div><p class="small muted">Pasos de media en cada hora del día.</p></div>
       </div>
-      <div class="card" id="sleepUp">
+      <div id="heartBody" class="hidden" data-part="corazon">
+        <div class="cover cover-heart">
+          <div class="cover-text">
+            <p class="kicker" id="hKicker"></p>
+            <p class="cover-big"><b id="hBig">0</b><span id="hBigSub"></span></p>
+            <p id="hSub"></p>
+          </div>
+        </div>
+        <div class="tiles" id="hTiles"></div>
+        <div class="grid2">
+          <div class="card hidden" id="hRhrCard"><h2>💤 Pulso en reposo por mes</h2><div class="bars" id="hRhr"></div></div>
+          <div class="card hidden" id="hStressCard"><h2>😮‍💨 Estrés por mes</h2><div class="bars" id="hStress"></div></div>
+        </div>
+      </div>
+      <div id="workBody" class="hidden" data-part="entrenos">
+        <div class="cover cover-work">
+          <div class="cover-text">
+            <p class="kicker" id="wKicker"></p>
+            <p class="cover-big"><b id="wN">0</b><span>entrenos</span></p>
+            <p id="wSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="sleep">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="wTiles"></div>
+        <div class="card"><h2>🏅 Qué haces</h2><div id="wSports"></div></div>
+        <div class="grid2">
+          <div class="card" id="wMonthsCard"><h2>📅 Entrenos por mes</h2><div class="bars" id="wMonths"></div></div>
+          <div class="card"><h2>⏰ A qué hora entrenas</h2><div class="bars" id="wClock"></div></div>
+        </div>
+        <div class="card"><h2>🕒 Los últimos</h2><ul class="tasklist" id="wRecent"></ul></div>
+      </div>
+      <div id="bodyBody" class="hidden" data-part="cuerpo">
+        <div class="cover cover-body">
+          <div class="cover-text">
+            <p class="kicker" id="bKicker"></p>
+            <p class="cover-big"><b id="bBig">0</b><span id="bBigSub"></span></p>
+            <p id="bSub"></p>
+          </div>
+        </div>
+        <div class="tiles" id="bTiles"></div>
+        <div class="card hidden" id="bMonthsCard"><h2>📅 Peso por mes</h2><div class="bars" id="bMonths"></div></div>
+      </div>
+      <div class="card" id="sleepUp" data-part="subir">
         <h2>❤️ Sube tus datos del reloj</h2>
-        <p>Rebobina no se conecta a la nube de Xiaomi: subes la copia de tus datos y se lee aquí (sueño, pasos y pulso en
-          reposo). Súbela cuando quieras, por ejemplo una vez al mes: lo repetido no se duplica.</p>
+        <p>Rebobina no se conecta a la nube de Xiaomi: subes la copia de tus datos y se lee aquí (sueño, pasos, pulso,
+          oxígeno, estrés, peso, VO2 máx y entrenos). Súbela cuando quieras, por ejemplo una vez al mes: lo repetido no se
+          duplica y una copia nueva corrige los días que ya tenías.</p>
         <details open><summary><b>Xiaomi (Mi Fitness): la copia completa</b></summary><ol class="steps small">
           <li>Abre Mi Fitness en el móvil y deja que sincronice el reloj: la copia trae solo lo que ya está en la nube de Xiaomi.</li>
           <li>En el navegador, entra en <a href="https://account.xiaomi.com/" target="_blank" rel="noopener">account.xiaomi.com</a> con tu cuenta

@@ -136,10 +136,20 @@ const ZB = {
         add("pasosmes", P.green, null, [{ t: "kicker", text: "Tu mes más andarín" }, { t: "hero", text: MESES[p.months.indexOf(mx)] }, { t: "line", text: `${nf(mx)} pasos al día` },
           { t: "bars", values: p.months, labels: MES1, hi: p.months.indexOf(mx) }]); }
     }
+    const w = s.workouts, h = s.heart, b = s.weight;
+    if (w) add("entrenos", P.mint, "burst", [{ t: "kicker", text: "Has entrenado" }, { t: "big", text: w.n, count: true }, { t: "hero", text: "veces" },
+      { t: "line", text: `${nf(w.hours)} horas${w.km ? ` y ${nf(w.km)} km` : ""}. Lo tuyo: ${w.sports[0].name.toLowerCase()}.` }]);
+    if (w && w.sports.length > 1) add("deportes", P.navy, null, [{ t: "kicker", text: "Lo que más haces" },
+      { t: "list", items: w.sports.slice(0, 5).map((x) => ({ name: x.name, sub: `${hm(x.min)} · ${x.n} veces` })) }]);
+    if (h?.rhr) add("corazon", P.pink, "rings", [{ t: "kicker", text: "Tu pulso en reposo" }, { t: "big", text: `${h.rhr} ppm` },
+      { t: "line", text: h.rhr_best ? `El mejor día bajó a ${h.rhr_best[1]} ppm.` : "de media." }]);
+    if (b && b.change) add("peso", P.blue, "eq", [{ t: "kicker", text: "Tu peso" }, { t: "big", text: `${b.change > 0 ? "+" : "−"}${nf(Math.abs(b.change))} kg` },
+      { t: "line", text: `Ahora, ${nf(b.last[1])} kg.` }]);
     const cells = [s.nights && ["Duermes", hm(s.avg_min), 1], s.nights && ["De 7 h o más", `${s.good_pct} %`, 1], s.nights && ["Te acuestas", s.bedtime, 1],
+      w && ["Entrenos", nf(w.n), 1],
       p?.days && ["Pasos al día", nf(p.avg), 1], p?.days && ["Kilómetros", nf(p.km), 1], p?.rhr && ["Pulso en reposo", `${p.rhr} ppm`, 1],
       s.nights && ["Mejor racha", `${s.best_streak} noches`, 1], p?.days && ["Días de 10.000", `${p.pct_10k} %`, 1]].filter(Boolean).slice(0, 6);
-    add("resumen", P.ink, null, [{ t: "kicker", text: `Salud · ${yl}` }, { t: "big", text: s.nights ? hm(s.avg_min) : nf(p.avg) }, { t: "cells", items: cells }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Salud · ${yl}` }, { t: "big", text: s.nights ? hm(s.avg_min) : p?.days ? nf(p.avg) : w ? nf(w.n) : "—" }, { t: "cells", items: cells }]);
     return S;
   },
   tasks(t, year, who) {

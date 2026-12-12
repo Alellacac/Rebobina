@@ -107,6 +107,9 @@ document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #m
 
 // ---- Tu año ----
 const loadWrap = run(async () => {
+  // cada zona tiene sus años: si vienes de un año que aquí no existe, se pasa al más reciente
+  if (![...$("year").options].some((o) => o.value === sel.year)) sel.year = $("year").options[0]?.value || sel.year;
+  $("year").value = sel.year;
   const w = lastWrap = await api(`/wrap?year=${sel.year}&source=${sel.source}${userQ()}`);
   const empty = !w.plays, all = sel.year === "all";
   $("empty").classList.toggle("hidden", !empty);
@@ -178,9 +181,8 @@ const loadWrap = run(async () => {
 // ---- Juegos (Steam): misma idea que Música, en horas ----
 const hrs = (m) => nf(Math.round(m / 6) / 10);
 const loadGames = run(async () => {
-  const ys = $("gyear"); if (!ys.options.length) { ys.innerHTML = $("year").innerHTML; }
-  ys.value = sel.year;
   const g = await api(`/steam?year=${sel.year}${userQ()}`), ok = g.connected && g.since;
+  if (fillYears($("gyear"), g.years, loadGames)) return;
   renderSteam(g); $("gamesBody").classList.toggle("hidden", !ok);
   if (!ok) return;
   $("gKicker").textContent = sel.year === "all" ? "Desde que conectaste Steam" : `Tu ${sel.year} en juegos`;
@@ -201,7 +203,7 @@ const loadGames = run(async () => {
     <span><b>${esc(t.name)}</b></span><span class="n">${hrs(t.minutes)} h</span></div></li>`).join("")
     || "<li class='muted'>Aún no hay horas nuevas: vuelve mañana.</li>";
 });
-$("gyear").addEventListener("change", (e) => { sel.year = e.target.value; $("year").value = sel.year; loadGames(); });
+$("gyear").addEventListener("change", (e) => { sel.year = e.target.value; loadGames(); });
 const loadOtd = run(async () => {
   const o = await api(`/onthisday?${userQ()}`);
   $("otdCard").classList.toggle("hidden", !o.years.length);
@@ -522,24 +524,33 @@ const gb = (b) => `${nf(Math.round((b / 2 ** 30) * 10) / 10)} GB`;
 const meters = (list, fmt, sub = () => "") => { const mx = Math.max(1, ...list.map((x) => x.v));
   return list.map((x) => `<div class="meter"><div class="mt"><b>${esc(x.name)}</b><span>${fmt(x.v)}</span></div><i><u style="width:${(100 * x.v) / mx}%"></u></i>${sub(x) ? `<span class="sub">${esc(sub(x))}</span>` : ""}</div>`).join("")
     || "<p class='muted small'>Sin datos todavía.</p>"; };
-function fillYears(el, years) {
+// Rellena el selector con los años de la zona. Si el año elegido no está, pasa al más reciente y vuelve a cargar
+// (devuelve true): así lo que se ve siempre es del año que pone el selector.
+function fillYears(el, years, reload) {
   const all = [...new Set([String(new Date().getFullYear()), ...(years || [])])].sort().reverse();
   el.innerHTML = all.map((y) => `<option value="${y}">${y}</option>`).join("") + `<option value="all">Todo</option>`;
-  el.value = all.includes(sel.year) || sel.year === "all" ? sel.year : all[0];
+  const want = all.includes(sel.year) || sel.year === "all" ? sel.year : all[0];
+  el.value = want;
+  if (want === sel.year) return false;
+  sel.year = want; reload(); return true;
 }
 const MES1 = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], DIAS = ["L", "M", "X", "J", "V", "S", "D"];
 
 const loadSleep = run(async () => {
-  const s = await api(`/sleep?year=${sel.year}${userQ()}`); zdata.sleep = s; fillYears($("syear"), s.years);
-  const ok = s.nights > 0, p = s.steps; $("sleepBody").classList.toggle("hidden", !ok); $("sleepDel").classList.toggle("hidden", !s.years.length);
-  $("stepsBody").classList.toggle("hidden", !p?.days);
+  const s = await api(`/sleep?year=${sel.year}${userQ()}`); zdata.sleep = s; if (fillYears($("syear"), s.years, loadSleep)) return;
+  const ok = s.nights > 0, p = s.steps; $("sleepDel").classList.toggle("hidden", !s.years.length);
+  const has = { sueno: ok, pasos: !!p?.days, corazon: !!(s.heart || s.spo2 || s.stress), entrenos: !!s.workouts, cuerpo: !!(s.weight || s.vo2), subir: true };
+  healthPart(has);
+  renderHealthExtra(s);
   if (p?.days) {
     $("pKicker").textContent = sel.year === "all" ? "Todos tus pasos" : `Tu ${sel.year} andando`;
     $("pAvg").textContent = nf(p.avg);
     $("pSub").textContent = `${nf(p.total)} pasos y ${nf(p.km)} km en ${pl(p.days, "día", "días")}, desde el ${day(p.since, LONG)}.`;
     tiles("pTiles", [[nf(p.best.steps), `tu récord (${day(p.best.day, LONG)})`], [`${p.pct_10k} %`, "días de 10.000 pasos o más"],
-      [pl(p.best_streak, "día", "días"), "tu mejor racha de 10.000"], p.rhr && [`${p.rhr} ppm`, "pulso en reposo de media"],
-      p.rhr_change !== null && [`${p.rhr_change > 0 ? "+" : p.rhr_change < 0 ? "−" : ""}${Math.abs(p.rhr_change)} ppm`, "tu pulso en reposo del último mes frente al primero"]]);
+      [pl(p.best_streak, "día", "días"), "tu mejor racha de 10.000"], p.far && [`${nf(p.far.km)} km`, `lo más lejos en un día (${day(p.far.day, LONG)})`],
+      p.kcal_avg && [`${nf(p.kcal_avg)} kcal`, "quemadas al día de media"], [pl(p.lazy, "día", "días"), "de menos de 3.000 pasos"]]);
+    $("pHoursCard").classList.toggle("hidden", !p.hours);
+    if (p.hours) $("pHours").innerHTML = bars(p.hours, p.hours.map((_, i) => (i % 3 ? "" : String(i))), undefined, (v) => `${nf(v)} pasos`);
     $("pLast").innerHTML = bars(p.last.map((d) => d.steps), p.last.map((d, i) => (i % 5 ? "" : d.day.slice(8))), -1, (v) => `${nf(v)} pasos`);
     $("pLast").querySelectorAll("div").forEach((d, i) => d.classList.toggle("good", p.last[i].steps >= 10000));
     $("pMonthsCard").classList.toggle("hidden", !p.months);
@@ -569,6 +580,68 @@ const loadSleep = run(async () => {
   $("sWeek").innerHTML = bars(s.weekdays.map(H), DIAS, undefined, hs);
   $("sBed").innerHTML = bars(s.bed_hist, s.bed_hist.map((_, i) => String((18 + i) % 24)), undefined, (v) => pl(v, "noche", "noches"));
 });
+// Salud va por apartados, como Música: solo se ven los que tienen datos (y siempre «Subir datos»)
+let healthSel = "";
+function healthPart(has, want = healthSel) {
+  const part = has[want] ? want : Object.keys(has).find((k) => has[k]);
+  healthSel = want || healthSel;
+  $("healthNav").querySelectorAll("button").forEach((b) => { b.classList.toggle("hidden", !has[b.dataset.part]); b.classList.toggle("on", b.dataset.part === part); });
+  document.querySelectorAll("#tab-sueno [data-part]:not(button)").forEach((el) => el.classList.toggle("hidden", el.dataset.part !== part));
+  $("healthNav").classList.toggle("hidden", Object.values(has).filter(Boolean).length < 2);
+}
+$("healthNav").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  healthSel = b.dataset.part; const s = zdata.sleep; if (!s) return;
+  healthPart({ sueno: s.nights > 0, pasos: !!s.steps?.days, corazon: !!(s.heart || s.spo2 || s.stress), entrenos: !!s.workouts, cuerpo: !!(s.weight || s.vo2), subir: true });
+});
+const months0 = (list) => list.map((v) => v || 0);
+function renderHealthExtra(s) {
+  const yr = sel.year === "all" ? "" : ` en ${sel.year}`;
+  const h = s.heart, o = s.spo2, st = s.stress;
+  if (h || o || st) {
+    $("hKicker").textContent = sel.year === "all" ? "Tu corazón, desde el principio" : `Tu corazón en ${sel.year}`;
+    const big = h?.rhr ?? h?.avg;
+    $("hBig").textContent = big ? `${big} ppm` : o ? `${nf(o.avg)} %` : `${st.avg}`;
+    $("hBigSub").textContent = big ? (h.rhr ? "de pulso en reposo" : "de pulso medio") : o ? "de oxígeno en sangre" : "de estrés medio";
+    $("hSub").textContent = h?.days ? `Pulso medido ${pl(h.days, "día", "días")}${yr}.` : "";
+    tiles("hTiles", [h?.avg && [`${h.avg} ppm`, "pulso medio del día"], h?.max && [`${h.max.bpm} ppm`, `tu pico (${day(h.max.day, LONG)})`],
+      h?.low && [`${h.low} ppm`, "el pulso más bajo"], h?.rhr_best && [`${h.rhr_best[1]} ppm`, `tu mejor pulso en reposo (${day(h.rhr_best[0], LONG)})`],
+      o && [`${nf(o.avg)} %`, "de oxígeno de media"], o && [`${nf(o.min)} %`, "el oxígeno más bajo"], o && [pl(o.low_days, "día", "días"), "con el oxígeno por debajo del 95 %"],
+      st && [`${st.avg}`, "de estrés medio (de 1 a 100)"], st && [day(st.calm), "tu día más tranquilo"]]);
+    $("hRhrCard").classList.toggle("hidden", !h?.rhr_months);
+    if (h?.rhr_months) $("hRhr").innerHTML = bars(months0(h.rhr_months), MES1, undefined, (v) => `${nf(v)} ppm`);
+    $("hStressCard").classList.toggle("hidden", !st?.months);
+    if (st?.months) $("hStress").innerHTML = bars(months0(st.months), MES1, undefined, (v) => nf(v));
+  }
+  const w = s.workouts;
+  if (w) {
+    $("wKicker").textContent = sel.year === "all" ? "Todos tus entrenos" : `Tu ${sel.year} entrenando`;
+    $("wN").textContent = nf(w.n);
+    $("wSub").textContent = `${nf(w.hours)} h` + (w.km ? `, ${nf(w.km)} km` : "") + (w.kcal ? ` y ${nf(w.kcal)} kcal` : "") + ".";
+    tiles("wTiles", [[nf(w.per_week), "entrenos por semana (las que entrenas)"], [pl(w.best_week, "entreno", "entrenos"), "en tu mejor semana"],
+      [hm(w.longest.min), `el más largo: ${w.longest.sport} (${day(w.longest.day, LONG)})`],
+      w.far && [`${nf(w.far.km)} km`, `lo más lejos: ${w.far.sport} (${day(w.far.day, LONG)})`], w.max_hr && [`${w.max_hr} ppm`, "tu pulso más alto entrenando"]]);
+    $("wSports").innerHTML = meters(w.sports.map((x) => ({ name: x.name, v: x.min, x })), (v) => hm(v),
+      (m) => `${pl(m.x.n, "vez", "veces")}${m.x.km ? ` · ${nf(m.x.km)} km` : ""}`);
+    $("wMonthsCard").classList.toggle("hidden", !w.months);
+    if (w.months) $("wMonths").innerHTML = bars(w.months, MES1, undefined, (v) => pl(v, "entreno", "entrenos"));
+    $("wClock").innerHTML = bars(w.clock, w.clock.map((_, i) => (i % 3 ? "" : String(i))), undefined, (v) => pl(v, "entreno", "entrenos"));
+    $("wRecent").innerHTML = w.recent.map((r) => `<li><span class="st">${esc(r.sport)}</span><div><b>${hm(r.min)}${r.km ? ` · ${nf(r.km)} km` : ""}${r.kcal ? ` · ${nf(r.kcal)} kcal` : ""}</b>
+      <span class="sub">${day(r.day, LONG)}</span></div></li>`).join("");
+  }
+  const b = s.weight, v = s.vo2;
+  if (b || v) {
+    $("bKicker").textContent = sel.year === "all" ? "Tu cuerpo, desde el principio" : `Tu cuerpo en ${sel.year}`;
+    $("bBig").textContent = b ? `${nf(b.last[1])} kg` : `${v.last}`;
+    $("bBigSub").textContent = b ? "en tu último peso" : "de VO2 máx";
+    $("bSub").textContent = b ? `${b.change > 0 ? "+" : b.change < 0 ? "−" : ""}${nf(Math.abs(b.change))} kg desde el ${day(b.first[0], LONG)} (${pl(b.n, "pesada", "pesadas")}).` : "";
+    tiles("bTiles", [b && [`${nf(b.min)} kg`, "tu peso más bajo"], b && [`${nf(b.max)} kg`, "el más alto"], b?.fat && [`${nf(b.fat)} %`, "de grasa en la última pesada"],
+      v && [`${v.last}`, "de VO2 máx ahora"], v && v.last !== v.first && [`${v.last > v.first ? "+" : "−"}${Math.abs(v.last - v.first)}`, "de VO2 máx desde el principio"],
+      v && [`${v.best}`, "tu mejor VO2 máx"]]);
+    $("bMonthsCard").classList.toggle("hidden", !b?.months);
+    if (b?.months) $("bMonths").innerHTML = bars(months0(b.months), MES1, undefined, (x) => `${nf(x)} kg`);
+  }
+}
 async function sleepUpload(list) {
   const t = $("sleepDropText"), label = t.textContent, msgs = [];
   try {
@@ -592,7 +665,7 @@ $("sleepDel").addEventListener("click", run(async () => {
 
 const STATE = { hecho: "Hechos", fallido: "Fallidos", cancelado: "Cancelados", pendiente: "Pendientes", en_marcha: "En marcha" };
 const loadTasks = run(async () => {
-  const t = await api(`/tasks?year=${sel.year}`); zdata.tasks = t; fillYears($("tyear"), t.years);
+  const t = await api(`/tasks?year=${sel.year}`); zdata.tasks = t; if (fillYears($("tyear"), t.years, loadTasks)) return;
   $("tasksOff").classList.toggle("hidden", t.total > 0); $("tasksBody").classList.toggle("hidden", !t.total);
   $("tasksErr").textContent = t.error ? `Última lectura con error: ${t.error}` : t.last_read ? `Última lectura: ${when(t.last_read)}` : "";
   if (!t.total) return;

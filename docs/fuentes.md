@@ -178,9 +178,10 @@ año en curso; en otro mes, el anterior. Una vez al año.
 
 ## 8. Sueño, encargos y servidor
 
-### Sueño (pestaña Sueño, cada uno lo suyo)
+### Salud (pestaña Salud, cada uno lo suyo)
 
-Se sube un archivo; Rebobina lo lee aquí y guarda solo las noches (inicio, fin, fases y puntuación). Una noche que se
+Se sube un archivo; Rebobina lo lee aquí y guarda las noches (inicio, fin, fases y puntuación), un valor por día de
+cada medida y los entrenos. Una noche que se
 solapa más de la mitad con otra ya guardada es la misma: se queda la que trae fases. Lo que dura menos de 3 horas y
 empieza entre las 9 y las 20 h cuenta como siesta. La noche es del día en que te despiertas.
 
@@ -193,9 +194,15 @@ empieza entre las 9 y las 20 h cuenta como siesta. La noche es del día en que t
   - `sleep`, `watch_night_sleep`, `watch_daytime_sleep`: `bedtime`, `wake_up_time`, `sleep_score` y las fases, ya
     sumadas o en `items` (`start_time`, `end_time`, `state`: 2 profundo, 3 ligero, 4 REM, 5 despierto). El informe
     del día las lleva en `segment_details`.
-  - `steps`: una fila por minuto con `steps` y `distance` (m); se suman por día. El archivo `aggregated` repite los
-    totales y por eso de él solo se toma el sueño.
-  - `resting_heart_rate`: `bpm` por día.
+  - `steps` y `calories`: una fila por minuto con `steps` y `distance` (m) o `calories` (kcal); se suman por día y
+    por hora. Cada aparato (columna `Sid`: el reloj, el móvil…) apunta los suyos: **no se suman entre aparatos**, cada
+    día se queda con el que más trae (si no, un paseo con el reloj y el móvil cuenta doble). Una fila repetida (mismo
+    aparato y minuto) cuenta una vez. El archivo `aggregated` repite los totales y por eso de él solo se toma el sueño.
+  - `resting_heart_rate`: `bpm` por día. `heart_rate`/`single_heart_rate`: `bpm` (media, mínimo y máximo del día).
+  - `spo2`: `spo2` (%). `weight`: `weight` (kg) y `body_fat_rate` (%). `vo2_max`: `vo2_max`.
+  - `stress`: se lee el campo `stress` (1-100). **Supuesto**: ningún documento lo confirma.
+  - `sport_record` (otro CSV): una fila por entreno; `Key` es el deporte (`outdoor_running`, `pool_swimming`…) y
+    `Value` trae `start_time`, `end_time`, `duration` (s), `distance` (m), `calories`, `avg_hrm` y `max_hrm`.
   La copia solo trae lo que Mi Fitness ya ha subido a la nube. **Probado con copias de prueba con esa forma; aún no
   con una real.**
 - **Health Connect (Android)**: la copia exportada (ZIP con una base de datos SQLite). Se busca una tabla con
