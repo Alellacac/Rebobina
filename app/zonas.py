@@ -642,7 +642,7 @@ def sleep_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
             "score": round(statistics.mean(scores)) if scores else None,
             "last": [{"day": n["day"], "min": round(n["min"]), "bed": hhmm(clock_min(n["start"])), "wake": hhmm(clock_min(n["end"], 0), 0)}
                      for n in days[-30:]],
-            "since": days[0]["day"]}
+            "calendar": {n["day"]: round(n["min"]) for n in days}, "since": days[0]["day"]}
 
 
 def steps_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any] | None:
@@ -686,7 +686,8 @@ def steps_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any] 
             "best": {"day": top["day"], "steps": top["steps"]}, "pct_10k": round(100 * sum(x >= 10_000 for x in n) / len(n)), "best_streak": best,
             "months": [round(m / k) if k else 0 for m, k in zip(months, mc)] if year != "all" else None,
             "weekdays": [round(m / k) if k else 0 for m, k in zip(wd, wc)],
-            "last": [{"day": r["day"], "steps": r["steps"]} for r in rows[-30:]], "since": rows[0]["day"]}
+            "last": [{"day": r["day"], "steps": r["steps"]} for r in rows[-30:]], "since": rows[0]["day"],
+            "calendar": {r["day"]: r["steps"] for r in rows}}
 
 
 def by_month(pairs: list[tuple[str, float]], how=statistics.mean) -> list[float | None]:
@@ -747,6 +748,9 @@ def workouts_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, An
     longest = max(rows, key=lambda r: r["secs"])
     far = max(rows, key=lambda r: r["meters"] or 0)
     weeks = Counter(local(r["start"]).strftime("%G-%V") for r in rows)
+    cal: Counter = Counter()
+    for r in rows:
+        cal[day_of(r["start"])] += round(r["secs"] / 60)
     return {"n": len(rows), "hours": round(sum(r["secs"] for r in rows) / 3600, 1),
             "km": round(sum(r["meters"] or 0 for r in rows) / 1000, 1), "kcal": round(sum(r["kcal"] or 0 for r in rows)),
             "sports": sorted(({"name": k, "n": v["n"], "min": round(v["min"]), "km": round(v["km"], 1)} for k, v in sports.items()),
@@ -755,7 +759,7 @@ def workouts_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, An
             "far": {"sport": far["sport"], "km": round(far["meters"] / 1000, 1), "day": day_of(far["start"])} if far["meters"] else None,
             "max_hr": max((r["max_hr"] or 0 for r in rows), default=0) or None,
             "per_week": round(len(rows) / max(1, len(weeks)), 1), "best_week": max(weeks.values()),
-            "months": months if year != "all" else None, "clock": hours,
+            "months": months if year != "all" else None, "clock": hours, "calendar": dict(cal),
             "recent": [{"day": day_of(r["start"]), "sport": r["sport"], "min": round(r["secs"] / 60),
                         "km": round((r["meters"] or 0) / 1000, 1) or None, "kcal": round(r["kcal"]) if r["kcal"] else None}
                        for r in rows[-8:][::-1]]}
@@ -855,7 +859,7 @@ def tasks_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
             "avg_min": round(statistics.mean(d for _, d in durs), 1) if durs else None,
             "work_hours": round(sum(d for _, d in durs) / 60, 1),
             "longest": {"text": longest[0]["text"][:120], "min": round(longest[1])} if longest else None,
-            "busiest": {"day": busy[0], "n": busy[1]},
+            "busiest": {"day": busy[0], "n": busy[1]}, "calendar": dict(per_day),
             "months": months if year != "all" else None, "hours": hours, "weekdays": wd,
             "recent": [{"text": r["text"][:140], "state": r["state"], "dest": r["dest"], "kind": r["kind"],
                         "day": local(r["created"]).strftime("%Y-%m-%d %H:%M")} for r in rows[-12:][::-1]]}
@@ -949,7 +953,10 @@ def server_summary(c: sqlite3.Connection, days: int, now: float | None = None) -
         now_d = c.execute("SELECT used, total FROM srv_disk WHERE label=? ORDER BY ts DESC LIMIT 1", (label,)).fetchone()
         disks.append({"label": label, "used": now_d["used"], "total": now_d["total"], "change": (now_d["used"] or 0) - (first["used"] or 0)})
     temps = [r["temp"] for r in rows if r["temp"] is not None]
-    return {**out,
+    per_day: dict[str, list[float]] = defaultdict(list)       # RAM media de cada día, con todo lo guardado
+    for r in c.execute("SELECT ts, mem_used, mem_total FROM srv WHERE mem_used AND mem_total"):
+        per_day[local(r["ts"]).date().isoformat()].append(100 * r["mem_used"] / r["mem_total"])
+    return {**out, "calendar": {d: round(statistics.mean(v), 1) for d, v in per_day.items()},
             "mem_total": last["mem_total"], "mem_now": last["mem_used"], "mem_avg_pct": round(statistics.mean(pct), 1) if pct else None,
             "mem_max_pct": round(max(pct), 1) if pct else None, "mem_peak_at": local(peak["ts"]).strftime("%Y-%m-%d %H:%M"),
             "cpu_avg": round(statistics.mean(cpus), 1) if cpus else None, "cpu_max": round(max(cpus), 1) if cpus else None,

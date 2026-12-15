@@ -561,6 +561,7 @@ def test_steam_horas_por_mes(wr, monkeypatch):
     # 2 de marzo es la semana 9 (día 61); 1 de abril, la 13 (día 91)
     assert g["weeks"][8] == 210 and g["weeks"][12] == 60 and g["best_week"] == {"week": 9, "minutes": 210}
     assert g["days_played"] == 2 and g["best_day"] == {"day": "2099-03-02", "minutes": 210}
+    assert g["calendar"] == {"2099-03-02": 210, "2099-04-01": 60}, "el mapa de días: minutos de cada día"
     assert c.get("/api/steam?year=all", headers=H("ana")).json()["weeks"] is None
     assert c.get("/api/steam", headers=H("pepe")).json()["connected"] is False
 
@@ -606,3 +607,27 @@ def test_el_puesto_de_la_ficha_es_el_de_la_lista(wr, monkeypatch):
     assert c.get(f"/api/detail?kind=track&id={corta['id']}&year=all&source=jellyfin", headers=H("ana")).json()["rank"] is None
     top = m.top_for_playlist("ana", "all")
     assert [t["track"] for t in top][:2] == ["Corta", "Larga"], "la playlist sigue el orden de «Tus canciones»"
+
+
+def test_caratulas_de_juego_como_tierlist(wr, monkeypatch):
+    """La vertical de la biblioteca de Steam; si no hay, la cabecera. Se guarda y no se vuelve a pedir."""
+    m, c = wr
+    asked = []
+
+    class Img:
+        def __init__(self, ok):
+            self.status_code = 200 if ok else 404
+            self.headers = {"content-type": "image/jpeg" if ok else "text/html"}
+            self.content = b"\xff\xd8\xff-jpeg" if ok else b"no"
+
+    def fake(url, **kw):
+        asked.append(url)
+        return Img(url.endswith("/620/header.jpg") or url.endswith("/570/library_600x900.jpg"))
+    monkeypatch.setattr(m.httpx, "get", fake)
+    r = c.get("/api/art/g/570", headers=H("ana"))
+    assert r.status_code == 200 and r.content.startswith(b"\xff\xd8\xff") and r.headers["X-Art-Source"] == "st"
+    assert asked == ["https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/570/library_600x900.jpg"]
+    assert c.get("/api/art/g/570", headers=H("ana")).status_code == 200 and len(asked) == 1, "sale de la caché"
+    assert c.get("/api/art/g/620", headers=H("ana")).status_code == 200 and asked[-1].endswith("/620/header.jpg"), "sin vertical, la cabecera"
+    assert c.get("/api/art/g/1", headers=H("ana")).status_code == 404, "sin ninguna: 404 (y se reintenta en una semana)"
+    assert c.get("/api/art/g/0", headers=H("ana")).status_code == 404 and c.get("/api/art/x/5", headers=H("ana")).status_code == 404
