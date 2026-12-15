@@ -92,6 +92,38 @@ const bars = (values, labels, hi = values.indexOf(Math.max(...values)), title = 
   return values.map((v, i) => `<div class="${i === hi && v ? "hi" : ""}" title="${esc(labels[i])}: ${title(v)}"><i style="height:${(v / max) * 100}%"></i><span>${esc(labels[i])}</span></div>`).join("");
 };
 
+// ---- Mapa de días (como el de GitHub): un bloque por mes; con «Todo», los últimos 12 meses ----
+// cal: {AAAA-MM-DD: valor}. Los 4 tonos van por cuartiles de los días con algo (un día récord no apaga el resto).
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const MES3 = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function heat(id, cal, { fmt = (v) => nf(v), color = "var(--lime)", what = "días con algo", year = sel.year, bestLabel = "el mejor" } = {}) {
+  cal = cal || {};
+  const today = new Date(), all = year === "all" || !/^\d{4}$/.test(year);
+  const first = all ? new Date(today.getFullYear(), today.getMonth() - 11, 1) : new Date(+year, 0, 1);
+  const vals = Object.entries(cal).filter(([k, v]) => v > 0 && k >= iso(first) && k <= iso(today)).map(([, v]) => v).sort((a, b) => a - b);
+  const q = [0.25, 0.5, 0.75].map((p) => vals[Math.floor(p * (vals.length - 1))] ?? 0);
+  const lvl = (v) => (v > 0 ? 1 + q.filter((t) => v > t).length : 0);
+  let html = "", streak = 0, best = 0, top = null;
+  for (let m = 0; m < 12; m++) {
+    const d0 = new Date(first.getFullYear(), first.getMonth() + m, 1), cells = [];
+    for (let i = 0; i < (d0.getDay() + 6) % 7; i++) cells.push("<i class='x'></i>");
+    for (const d = new Date(d0); d.getMonth() === d0.getMonth(); d.setDate(d.getDate() + 1)) {
+      const k = iso(d), v = cal[k] || 0, fut = d > today;
+      if (!fut) { streak = v > 0 ? streak + 1 : 0; best = Math.max(best, streak); if (v > 0 && (!top || v > top[1])) top = [k, v]; }
+      cells.push(`<i class="${fut ? "f" : "l" + lvl(v)}" data-t="${esc(day(k, LONG))}: ${v ? esc(fmt(v)) : "nada"}" title="${esc(day(k, LONG))}: ${v ? esc(fmt(v)) : "nada"}"></i>`);
+    }
+    html += `<div class="hm"><b>${MES3[d0.getMonth()]}${!all || d0.getMonth() ? "" : ` ${String(d0.getFullYear()).slice(2)}`}</b><div class="hg">${cells.join("")}</div></div>`;
+  }
+  const box = $(id); box.style.setProperty("--hc", color);
+  box.innerHTML = `<p class="heat-sum"><b>${nf(vals.length)}</b> ${what} ${all ? "en los últimos 12 meses" : `en ${year}`}${best > 1 ? ` · racha de <b>${nf(best)}</b> días` : ""}${top ? ` · ${bestLabel}, ${day(top[0])}: <b>${esc(fmt(top[1]))}</b>` : ""}</p>
+    <div class="heat">${html}</div>
+    <div class="heat-foot"><span class="heat-info muted small">Toca un día para ver su dato.</span>
+    <span class="cal-legend"><span class="muted small">Menos</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span class="muted small">Más</span></span></div>`;
+}
+document.addEventListener("click", (e) => { const c = e.target.closest(".heat i[data-t]"); if (!c) return;
+  const box = c.closest(".heatbox"); box.querySelector(".heat-info").textContent = c.dataset.t;
+  box.querySelectorAll(".heat i.sel").forEach((x) => x.classList.remove("sel")); c.classList.add("sel"); });
+
 // ---- Secciones ----
 function show(tab) {
   const zone = { recent: "wrap", fuentes: "wrap" }[tab] || tab;   // Historial y Fuentes van dentro de Música
@@ -146,20 +178,7 @@ const loadWrap = run(async () => {
   $("decadesCard").classList.toggle("hidden", !w.decades.length);
   $("decades").innerHTML = bars(w.decades.map((d) => d.minutes), w.decades.map((d) => `${String(d.decade).slice(2)}s`));
   $("tasteRow").classList.toggle("hidden", !w.genres.length && !w.decades.length);
-  // Calendario
-  $("calCard").classList.toggle("hidden", all);
-  if (!all) {
-    const y = +sel.year, start = new Date(y, 0, 1), pad = (start.getDay() + 6) % 7, max = Math.max(1, ...Object.values(w.calendar));
-    const cells = Array.from({ length: pad }, () => '<i class="x"></i>');
-    for (let d = new Date(start); d.getFullYear() === y; d.setDate(d.getDate() + 1)) {
-      const k = `${y}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, v = w.calendar[k] || 0;
-      const l = v ? Math.min(4, 1 + Math.floor((v / max) * 4)) : 0;
-      // Línea entre meses (en escalera, como GitHub): a la izquierda la 1.ª semana del mes y arriba el día 1
-      const sep = d.getMonth() ? `${d.getDate() <= 7 ? " ml" : ""}${d.getDate() === 1 && d.getDay() !== 1 ? " mt" : ""}` : "";
-      cells.push(`<i class="l${l}${sep}" title="${day(k, { day: "numeric", month: "short" })}: ${nf(v)} min"></i>`);
-    }
-    $("cal").innerHTML = cells.join("");
-  }
+  heat("cal", w.calendar, { fmt: (v) => `${nf(v)} min`, what: "días con música" });
   $("months").innerHTML = bars(w.months, "EFMAMJJASOND".split(""));
   $("hours").innerHTML = bars(w.hours, w.hours.map((_, i) => (i % 6 ? "" : String(i))), undefined, (v) => pl(v, "escucha", "escuchas"));
   // Momentos
@@ -194,14 +213,16 @@ const loadGames = run(async () => {
   if (g.best_day) tiles.push([`${hrs(g.best_day.minutes)} h`, `el ${day(g.best_day.day, LONG)}`]);
   if (g.days_played) tiles.push([`${hrs(g.minutes / g.days_played)} h`, "de media el día que juegas"]);
   $("gTiles").innerHTML = tiles.map(([b, s]) => `<div class="tile"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  heat("gHeat", g.calendar, { fmt: (v) => `${hrs(v)} h`, color: "var(--sand)", what: "días jugando" });
   $("gWeeks").closest(".card").classList.toggle("hidden", !g.weeks); $("gMonths").closest(".card").classList.toggle("hidden", !g.months);
   if (g.weeks) $("gWeeks").innerHTML = bars(g.weeks.map((m) => Math.round(m / 6) / 10), g.weeks.map((_, i) => (i % 4 ? "" : String(i + 1))), undefined, (v) => `${nf(v)} h`);
   if (g.months) $("gMonths").innerHTML = bars(g.months.map((m) => Math.round(m / 6) / 10), ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], undefined, (v) => `${nf(v)} h`);
-  // Las cabeceras de juego salen del CDN público de Steam (si no cargan, se quedan en color)
-  $("gTop").innerHTML = g.top.map((t) => `<li><div class="grow"><img class="gart" loading="lazy" alt="" referrerpolicy="no-referrer"
-    src="https://cdn.cloudflare.steamstatic.com/steam/apps/${Number(t.appid)}/capsule_184x69.jpg" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'gart'}))">
-    <span><b>${esc(t.name)}</b></span><span class="n">${hrs(t.minutes)} h</span></div></li>`).join("")
+  // Carátulas verticales de la biblioteca de Steam, guardadas por el servidor: api/art/g/<appid>
+  const mx = g.top[0]?.minutes || 1;
+  $("gTop").innerHTML = g.top.map((t) => `<li><span class="poster">${img("g", t.appid, "pimg")}</span><b>${esc(t.name)}</b>
+    <span class="sub">${hrs(t.minutes)} h</span><i class="pbar"><u style="width:${(100 * t.minutes) / mx}%"></u></i></li>`).join("")
     || "<li class='muted'>Aún no hay horas nuevas: vuelve mañana.</li>";
+  $("gShelf").innerHTML = g.top.slice(0, 5).map((t) => img("g", t.appid, "pimg")).join("");
 });
 $("gyear").addEventListener("change", (e) => { sel.year = e.target.value; loadGames(); });
 const loadOtd = run(async () => {
@@ -560,6 +581,7 @@ const loadSleep = run(async () => {
     tiles("pTiles", [[nf(p.best.steps), `tu récord (${day(p.best.day, LONG)})`], [`${p.pct_10k} %`, "días de 10.000 pasos o más"],
       [pl(p.best_streak, "día", "días"), "tu mejor racha de 10.000"], p.far && [`${nf(p.far.km)} km`, `lo más lejos en un día (${day(p.far.day, LONG)})`],
       p.kcal_avg && [`${nf(p.kcal_avg)} kcal`, "quemadas al día de media"], [pl(p.lazy, "día", "días"), "de menos de 3.000 pasos"]]);
+    heat("pHeat", p.calendar, { fmt: (v) => `${nf(v)} pasos`, color: "#1ed760", what: "días andando" });
     $("pHoursCard").classList.toggle("hidden", !p.hours);
     if (p.hours) $("pHours").innerHTML = bars(p.hours, p.hours.map((_, i) => (i % 3 ? "" : String(i))), undefined, (v) => `${nf(v)} pasos`);
     $("pLast").innerHTML = bars(p.last.map((d) => d.steps), p.last.map((d, i) => (i % 5 ? "" : d.day.slice(8))), -1, (v) => `${nf(v)} pasos`);
@@ -577,6 +599,7 @@ const loadSleep = run(async () => {
     s.weekend_diff !== null && [`${s.weekend_diff >= 0 ? "+" : "−"}${hm(Math.abs(s.weekend_diff))}`, "el fin de semana frente a entre semana"],
     [`± ${hm(s.bed_spread)}`, "lo que varía tu hora de acostarte"], s.score && [`${s.score}`, "de puntuación media del reloj"],
     s.naps && [pl(s.naps, "siesta", "siestas"), "apuntadas"]]);
+  heat("sHeat", s.calendar, { fmt: hm, color: "#b49bff", what: "noches apuntadas", bestLabel: "la más larga" });
   const st = s.stages; $("sStagesCard").classList.toggle("hidden", !st);
   if (st) {
     const N = { deep: ["Profundo", "#4100f5"], light: ["Ligero", "#7c5cff"], rem: ["REM", "#f573a0"], awake: ["Despierto", "#ffc864"] };
@@ -632,6 +655,7 @@ function renderHealthExtra(s) {
     tiles("wTiles", [[nf(w.per_week), "entrenos por semana (las que entrenas)"], [pl(w.best_week, "entreno", "entrenos"), "en tu mejor semana"],
       [hm(w.longest.min), `el más largo: ${w.longest.sport} (${day(w.longest.day, LONG)})`],
       w.far && [`${nf(w.far.km)} km`, `lo más lejos: ${w.far.sport} (${day(w.far.day, LONG)})`], w.max_hr && [`${w.max_hr} ppm`, "tu pulso más alto entrenando"]]);
+    heat("wHeat", w.calendar, { fmt: hm, color: "#7cf0b8", what: "días entrenando" });
     $("wSports").innerHTML = meters(w.sports.map((x) => ({ name: x.name, v: x.min, x })), (v) => hm(v),
       (m) => `${pl(m.x.n, "vez", "veces")}${m.x.km ? ` · ${nf(m.x.km)} km` : ""}`);
     $("wMonthsCard").classList.toggle("hidden", !w.months);
@@ -686,6 +710,7 @@ const loadTasks = run(async () => {
   tiles("tTiles", [[`${t.ok_pct} %`, "salen bien a la primera"], t.avg_min !== null && [hm(t.avg_min), "tarda de media un encargo"],
     t.longest && [hm(t.longest.min), `el más largo: «${t.longest.text.slice(0, 60)}»`], [pl(t.busiest.n, "encargo", "encargos"), `el ${day(t.busiest.day, LONG)}, tu día con más`],
     ...Object.entries(t.dests).map(([d, n]) => [nf(n), `al ${d === "pc" ? "PC" : d}`])]);
+  heat("tHeat", t.calendar, { fmt: (v) => pl(v, "encargo", "encargos"), color: "var(--orange)", what: "días con encargos", bestLabel: "el que más" });
   $("tKinds").innerHTML = meters(t.kinds.map(([name, v]) => ({ name, v })), (v) => nf(v));
   $("tStates").innerHTML = meters(Object.entries(t.states).map(([k, v]) => ({ name: STATE[k] || k, v })), (v) => nf(v));
   $("tMonthsCard").classList.toggle("hidden", !t.months);
@@ -713,6 +738,7 @@ const loadServer = run(async () => {
   tiles("vTiles", [[`${nf(v.mem_max_pct)} %`, `pico de RAM (${when(v.mem_peak_at)})`], v.cpu_avg !== null && [`${nf(v.cpu_avg)} %`, `CPU de media (pico ${nf(v.cpu_max)} %)`],
     v.temp_max !== null && [`${nf(Math.round(v.temp_max))} °C`, `la temperatura más alta (ahora ${nf(Math.round(v.temp_now || 0))} °C)`],
     up && [up, "encendido sin reiniciar"], v.swap_now !== null && [gb(v.swap_now), "de swap en uso"], v.load_now !== null && [nf(v.load_now), "de carga ahora (1 min)"]]);
+  heat("vHeat", v.calendar, { fmt: (x) => `${nf(x)} % de RAM`, color: "var(--mint)", what: "días con lecturas", year: "all", bestLabel: "el más cargado" });
   $("vSeries").innerHTML = bars(v.series.map((p) => p.mem || 0), v.series.map((p, i) => (i % Math.ceil(v.series.length / 6) ? "" : p.t.split(" ")[srvDays === "1" ? 1 : 0])), undefined, (x) => `${nf(x)} %`);
   $("vSeries").querySelectorAll("div").forEach((d, i) => (d.title = `${v.series[i].t}: ${nf(v.series[i].mem)} % (pico ${nf(v.series[i].mem_max)} %), CPU ${nf(v.series[i].cpu)} %`));
   $("vSeriesNote").textContent = "Cada barra es la media de un tramo; pasa el dedo o el ratón por encima para ver el pico.";

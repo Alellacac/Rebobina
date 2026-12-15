@@ -31,10 +31,30 @@ function art(kind, id) {
     const src = r.headers.get("X-Art-Source"), img = new Image();
     img.src = URL.createObjectURL(await r.blob());
     await img.decode();
-    return { img, src };
+    return { img, src, tall: kind === "g" };
   }).catch(() => null));
   return ART.get(k);
 }
+
+// ---- mapa de días (el mismo que en la web): 12 meses del año elegido, o los últimos 12 con «Todo» ----
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function calInfo(cal, year) {
+  cal = cal || {}; const today = new Date(), all = !/^\d{4}$/.test(String(year));
+  const first = all ? new Date(today.getFullYear(), today.getMonth() - 11, 1) : new Date(+year, 0, 1);
+  const vals = Object.entries(cal).filter(([k, v]) => v > 0 && k >= iso(first) && k <= iso(today)).map(([, v]) => v).sort((a, b) => a - b);
+  const q = [0.25, 0.5, 0.75].map((p) => vals[Math.floor(p * (vals.length - 1))] ?? 0);
+  let streak = 0, best = 0;
+  for (let d = new Date(first); d <= today && d.getFullYear() <= first.getFullYear() + 1; d.setDate(d.getDate() + 1)) {
+    if (!all && d.getFullYear() !== first.getFullYear()) break;
+    streak = (cal[iso(d)] || 0) > 0 ? streak + 1 : 0; best = Math.max(best, streak);
+  }
+  return { cal, first, today, days: vals.length, best, lvl: (v) => (v > 0 ? 1 + q.filter((t) => v > t).length : 0) };
+}
+const heatSlide = (cal, year, pal, what, extra = [], streak = true) => {
+  const c = calInfo(cal, year); if (c.days < 3) return null;
+  return { k: "dias", ...pal, art: null, els: [{ t: "kicker", text: /^\d{4}$/.test(String(year)) ? `Tu ${year}, día a día` : "Tus últimos 12 meses" },
+    { t: "hero", text: pl(c.days, "día", "días") }, { t: "line", text: what + (streak && c.best > 1 ? ` Tu racha: ${pl(c.best, "día", "días")} seguidos.` : "") }, ...extra, { t: "heat", c }] };
+};
 
 // ---- qué historias salen ----
 function build(w, year, who) {
@@ -85,6 +105,7 @@ function build(w, year, who) {
     ...(w.discoveries.top_new_artist ? [{ t: "line", text: `El que más te enganchó: ${w.discoveries.top_new_artist.artist}` }] : [])]);
   const stot = Object.values(w.sources).reduce((a, b) => a + b, 0) || 1, srcs = Object.fromEntries(Object.entries(w.sources).filter(([, v]) => v / stot >= 0.01));
   if (Object.keys(srcs).length > 1) add("fuentes", P.navy, null, [{ t: "kicker", text: "De dónde salió tu música" }, { t: "split", sources: srcs }]);
+  const hs = heatSlide(w.calendar, year, P.lime, "con música."); if (hs) S.push(hs);
   add("resumen", P.ink, null, [{ t: "summary", w, year: yl }]);
   return S;
 }
@@ -97,17 +118,19 @@ const MES1 = "EFMAMJJASOND".split("");
 const ZB = {
   games(g, year, who) {
     const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, t1 = g.top[0];
-    add("intro", P.blue, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Juegos" : yl }, { t: "line", text: "Esto es lo que has jugado en Steam." }]);
+    const gcov = g.top.length > 2 ? { collage: g.top.slice(0, g.top.length >= 6 ? 6 : 3).map((x) => ["g", x.appid]), fallback: "rings" } : "rings";
+    add("intro", P.blue, gcov, [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Juegos" : yl }, { t: "line", text: "Esto es lo que has jugado en Steam." }]);
     add("horas", P.lime, "eq", [{ t: "kicker", text: "Has jugado" }, { t: "big", text: Math.round(g.minutes / 60), count: true }, { t: "hero", text: "horas" },
       { t: "line", text: g.minutes >= 1440 ? `Son ${nf((g.minutes / 1440).toFixed(1))} días enteros jugando, en ${g.days_played} días distintos.` : `En ${g.days_played} días distintos.` }]);
-    if (t1) add("juego", P.orange, "number1", [{ t: "kicker", text: "Tu juego del año" }, { t: "hero", text: t1.name }, { t: "line", text: `${hrs(t1.minutes)} horas` }]);
-    if (g.top.length > 2) add("juegos", P.navy, null, [{ t: "kicker", text: "Tus juegos" }, { t: "list", items: g.top.slice(0, 5).map((x) => ({ name: x.name, sub: `${hrs(x.minutes)} h` })) }]);
+    if (t1) add("juego", P.orange, { kind: "g", id: t1.appid, fallback: "number1" }, [{ t: "kicker", text: "Tu juego del año" }, { t: "hero", text: t1.name }, { t: "line", text: `${hrs(t1.minutes)} horas` }]);
+    if (g.top.length > 2) add("juegos", P.navy, null, [{ t: "kicker", text: "Tus juegos" }, { t: "list", items: g.top.slice(0, 5).map((x) => ({ name: x.name, sub: `${hrs(x.minutes)} h`, kind: "g", id: x.appid })) }]);
     if (g.months && Math.max(...g.months) > 0) { const mx = Math.max(...g.months);
       add("mes", P.pink, null, [{ t: "kicker", text: "Tu mes con más juego" }, { t: "hero", text: MESES[g.months.indexOf(mx)] }, { t: "line", text: `${hrs(mx)} horas` },
         { t: "bars", values: g.months, labels: MES1, hi: g.months.indexOf(mx) }]); }
+    const gh = heatSlide(g.calendar, year, P.sand, "jugando."); if (gh) S.push(gh);
     if (g.best_week) add("semana", P.mint, "burst", [{ t: "kicker", text: "Tu semana más jugona" }, { t: "hero", text: `La semana ${g.best_week.week}` }, { t: "line", text: `${hrs(g.best_week.minutes)} horas en siete días` }]);
-    add("resumen", P.ink, null, [{ t: "kicker", text: `Juegos · ${yl}` }, { t: "big", text: `${hrs(g.minutes)} h` }, { t: "cells", items: [["Juegos", nf(g.games_count), 1], ["Días jugando", nf(g.days_played), 1],
-      ["Tu juego", t1?.name || "—"], ["Sus horas", t1 ? `${hrs(t1.minutes)} h` : "—", 1], ["Mejor semana", g.best_week ? `${hrs(g.best_week.minutes)} h` : "—", 1], ["Mejor día", g.best_day ? `${hrs(g.best_day.minutes)} h` : "—", 1]] }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Juegos · ${yl}` }, { t: "big", text: `${hrs(g.minutes)} h` }, { t: "shelf", items: g.top.slice(0, 5).map((x) => ["g", x.appid]) }, { t: "cells", items: [["Juegos", nf(g.games_count), 1], ["Días jugando", nf(g.days_played), 1],
+      ["Tu juego", t1?.name || "—"], ["Sus horas", t1 ? `${hrs(t1.minutes)} h` : "—", 1], ["Mejor semana", g.best_week ? `${hrs(g.best_week.minutes)} h` : "—", 1], ["Mejor día", g.best_day ? `${hrs(g.best_day.minutes)} h` : "—", 1]] }, { t: "heat", c: calInfo(g.calendar, year), mini: true }]);
     return S;
   },
   sleep(s, year, who) {
@@ -145,11 +168,13 @@ const ZB = {
       { t: "line", text: h.rhr_best ? `El mejor día bajó a ${h.rhr_best[1]} ppm.` : "de media." }]);
     if (b && b.change) add("peso", P.blue, "eq", [{ t: "kicker", text: "Tu peso" }, { t: "big", text: `${b.change > 0 ? "+" : "−"}${nf(Math.abs(b.change))} kg` },
       { t: "line", text: `Ahora, ${nf(b.last[1])} kg.` }]);
+    const sh = heatSlide(s.nights ? s.calendar : p?.calendar, year, P.lilac, s.nights ? "con tu noche apuntada." : "andando."); if (sh) S.push(sh);
     const cells = [s.nights && ["Duermes", hm(s.avg_min), 1], s.nights && ["De 7 h o más", `${s.good_pct} %`, 1], s.nights && ["Te acuestas", s.bedtime, 1],
       w && ["Entrenos", nf(w.n), 1],
       p?.days && ["Pasos al día", nf(p.avg), 1], p?.days && ["Kilómetros", nf(p.km), 1], p?.rhr && ["Pulso en reposo", `${p.rhr} ppm`, 1],
       s.nights && ["Mejor racha", `${s.best_streak} noches`, 1], p?.days && ["Días de 10.000", `${p.pct_10k} %`, 1]].filter(Boolean).slice(0, 6);
-    add("resumen", P.ink, null, [{ t: "kicker", text: `Salud · ${yl}` }, { t: "big", text: s.nights ? hm(s.avg_min) : p?.days ? nf(p.avg) : w ? nf(w.n) : "—" }, { t: "cells", items: cells }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Salud · ${yl}` }, { t: "big", text: s.nights ? hm(s.avg_min) : p?.days ? nf(p.avg) : w ? nf(w.n) : "—" }, { t: "cells", items: cells },
+      { t: "heat", c: calInfo(s.nights ? s.calendar : p?.calendar, year), mini: true }]);
     return S;
   },
   tasks(t, year, who) {
@@ -161,9 +186,10 @@ const ZB = {
       ...(t.avg_min !== null ? [{ t: "line", text: `Tarda de media ${hm(t.avg_min)}.` }] : [])]);
     const hx = Math.max(...t.hours); if (hx > 0) { const hi = t.hours.indexOf(hx), part = hi < 6 ? "de madrugada" : hi < 13 ? "por la mañana" : hi < 21 ? "por la tarde" : "por la noche";
       add("hora", P.navy, null, [{ t: "kicker", text: "Le mandas trabajo" }, { t: "hero", text: part }, { t: "bars", values: t.hours, labels: t.hours.map((_, i) => (i % 6 ? "" : String(i))), hi }]); }
+    const th = heatSlide(t.calendar, year, P.sand, "mandando encargos."); if (th) S.push(th);
     if (t.pc_hours) add("pc", P.blue, "vinyl", [{ t: "kicker", text: "Tu PC estuvo encendido" }, { t: "big", text: `${nf(t.pc_hours)} h` }, { t: "line", text: `en ${t.pc_days} días distintos.` }]);
     add("resumen", P.ink, null, [{ t: "kicker", text: `Taller · ${yl}` }, { t: "big", text: nf(t.total) }, { t: "cells", items: [["Hechos", nf(t.states.hecho || 0), 1], ["Bien a la primera", `${t.ok_pct} %`, 1],
-      ["Lo que más", k1?.[0] || "—"], ["Horas de trabajo", `${nf(t.work_hours)} h`, 1], ["PC encendido", `${nf(t.pc_hours)} h`, 1], ["Tu día con más", `${t.busiest.n} encargos`, 1]] }]);
+      ["Lo que más", k1?.[0] || "—"], ["Horas de trabajo", `${nf(t.work_hours)} h`, 1], ["PC encendido", `${nf(t.pc_hours)} h`, 1], ["Tu día con más", `${t.busiest.n} encargos`, 1]] }, { t: "heat", c: calInfo(t.calendar, year), mini: true }]);
     return S;
   },
   server(v, days) {
@@ -176,9 +202,10 @@ const ZB = {
     if (v.disks.length) add("discos", P.sand, null, [{ t: "kicker", text: "Discos" }, { t: "list", items: v.disks.map((d) => ({ name: d.label, sub: `${Math.round((100 * d.used) / d.total)} % lleno · ${gb(d.used)} de ${gb(d.total)}` })) }]);
     add("hora", P.pink, null, [{ t: "kicker", text: "RAM según la hora" }, { t: "hero", text: `Más a las ${v.hours.indexOf(Math.max(...v.hours))}:00` },
       { t: "bars", values: v.hours, labels: v.hours.map((_, i) => (i % 6 ? "" : String(i))), hi: v.hours.indexOf(Math.max(...v.hours)) }]);
+    const vh = heatSlide(v.calendar, "all", P.mint, "con lecturas del servidor. Cuanto más intenso, más RAM usó ese día.", [], false); if (vh) S.push(vh);
     add("resumen", P.ink, null, [{ t: "kicker", text: `Servidor · ${per}` }, { t: "big", text: `${nf(v.mem_avg_pct)} %` }, { t: "cells", items: [["Pico de RAM", `${nf(v.mem_max_pct)} %`, 1],
       ["CPU de media", v.cpu_avg !== null ? `${nf(v.cpu_avg)} %` : "—", 1], ["Más gasta", c1?.name || "—"], ["Temperatura máx.", v.temp_max !== null ? `${Math.round(v.temp_max)} °C` : "—", 1],
-      ["Lecturas", nf(v.samples), 1], ["RAM total", gb(v.mem_total), 1]] }]);
+      ["Lecturas", nf(v.samples), 1], ["RAM total", gb(v.mem_total), 1]] }, { t: "heat", c: calInfo(v.calendar, "all"), mini: true }]);
     return S;
   },
 };
@@ -208,9 +235,9 @@ const star = (x, cx, cy, r, n, inner = 0.62, rot = 0) => {
 };
 // Imagen de Spotify: entera y sin nada encima (lo piden sus normas); de Jellyfin, recortada al círculo si toca
 function pic(x, a, cx, cy, r, round) {
-  const { img, src } = a; x.save(); x.beginPath();
-  if (round && src !== "sp") x.arc(cx, cy, r, 0, 7); else x.roundRect(cx - r, cy - r, 2 * r, 2 * r, src === "sp" ? 8 : 28);
-  x.clip(); const s = Math.max((2 * r) / img.width, (2 * r) / img.height);
+  const { img, src, tall } = a, rw = tall ? (r * 2) / 3 : r; x.save(); x.beginPath();
+  if (round && src !== "sp" && !tall) x.arc(cx, cy, r, 0, 7); else x.roundRect(cx - rw, cy - r, 2 * rw, 2 * r, src === "sp" ? 8 : Math.min(28, r * 0.16));
+  x.clip(); const s = Math.max((2 * rw) / img.width, (2 * r) / img.height);
   x.drawImage(img, cx - (img.width * s) / 2, cy - (img.height * s) / 2, img.width * s, img.height * s); x.restore();
 }
 function credit(x, s, a, xx, yy) { if (a?.src !== "sp") return; font(x, 700, 28); x.fillStyle = s.fg; x.globalAlpha = 0.7; x.fillText("Imagen: Spotify", xx, yy); x.globalAlpha = 1; }
@@ -224,14 +251,14 @@ function drawArt(x, s, r, a, clock, imgs = {}) {
   if (kind === "collage") {
     // Rejilla de carátulas sin nada encima (las de Spotify no se tapan); la estrella va detrás
     const n = col.length >= 6 ? 6 : col.length >= 4 ? 4 : 3, cols = n === 4 ? 2 : 3, rows = Math.ceil(n / cols), gap = 24;
-    const sz = Math.min((MW - gap * (cols - 1)) / cols, (r.h - 60 - gap * (rows - 1)) / rows), gw = cols * sz + (cols - 1) * gap, gh = rows * sz + (rows - 1) * gap;
-    const x0 = (W - gw) / 2, y0 = cy - gh / 2;
+    const ar = col[0].tall ? 1.5 : 1, sz = Math.min((MW - gap * (cols - 1)) / cols, (r.h - 60 - gap * (rows - 1)) / rows / ar), ch = sz * ar;
+    const gw = cols * sz + (cols - 1) * gap, gh = rows * ch + (rows - 1) * gap, x0 = (W - gw) / 2, y0 = cy - gh / 2;
     x.fillStyle = a2; star(x, cx, cy, Math.max(gw, gh) * 0.62, 14, 0.78, rot); x.fill();
-    col.slice(0, n).forEach((im, i) => pic(x, im, x0 + (i % cols) * (sz + gap) + sz / 2, y0 + Math.floor(i / cols) * (sz + gap) + sz / 2, sz / 2, false));
+    col.slice(0, n).forEach((im, i) => pic(x, im, x0 + (i % cols) * (sz + gap) + sz / 2, y0 + Math.floor(i / cols) * (ch + gap) + ch / 2, ch / 2, false));
     x.restore(); if (col.some((im) => im.src === "sp")) credit(x, s, { src: "sp" }, x0, Math.min(y0 + gh + 44, r.y + r.h - 6)); return;
   }
   if (kind === "img") {
-    const rr = Math.min(R * 0.9, 340);
+    const rr = a.tall ? Math.min(r.h / 2 - 20, 420) : Math.min(R * 0.9, 340);
     x.fillStyle = a2; star(x, cx + rr * 0.55, cy + rr * 0.15, rr * 0.95, 12, 0.7, rot); x.fill();
     pic(x, a, cx - rr * 0.12, cy, rr, spec.round); x.restore(); credit(x, s, a, cx - rr * 1.12, Math.min(cy + rr + 46, r.y + r.h - 6)); return;
   }
@@ -327,6 +354,31 @@ function draw(x, s, t, clock, imgs) {
         if (isNum) { const [vt] = num(x, v, cw, 900, 66, 1); x.fillText(vt, xx, yy + 82); return; }
         const [, fs] = shrink(x, v, cw, 900, 66, 46, 1), L = wrap(x, v, cw, 2); L.forEach((ln, j) => x.fillText(ln, xx, yy + 20 + fs * 0.9 + j * fs * 1.05));
       }), 10);
+    } else if (e.t === "heat") {
+      // El mapa de días: 4 × 3 meses (o 6 × 2 y sin nombres si va pequeño, en el resumen)
+      const c = e.c, cols = e.mini ? 6 : 4, gm = e.mini ? 20 : 34, mw = (MW - gm * (cols - 1)) / cols, g = mw / 6, cell = g * 0.84, lab = e.mini ? 0 : 52, rowH = lab + 7 * g + (e.mini ? 16 : 30);
+      const LV = [0.42, 0.62, 0.82, 1];
+      block(rowH * (12 / cols), (y, k) => {
+        for (let m = 0; m < 12; m++) {
+          const d0 = new Date(c.first.getFullYear(), c.first.getMonth() + m, 1), bx = M + (m % cols) * (mw + gm), by = y + Math.floor(m / cols) * rowH, off = (d0.getDay() + 6) % 7;
+          const a = ease(k * 1.8 - m * 0.06); if (a <= 0) continue;
+          x.save(); x.globalAlpha *= a;
+          if (!e.mini) { font(x, 800, 34); x.fillStyle = s.fg; x.globalAlpha *= 0.8; x.fillText(MESES[d0.getMonth()].slice(0, 3), bx, by + 36); x.globalAlpha /= 0.8; }
+          for (const d = new Date(d0); d.getMonth() === d0.getMonth(); d.setDate(d.getDate() + 1)) {
+            if (d > c.today) break;
+            const i = off + d.getDate() - 1, l = c.lvl(c.cal[iso(d)] || 0);
+            x.fillStyle = l ? s.ac : s.fg; const ga = x.globalAlpha; x.globalAlpha = ga * (l ? LV[l - 1] : 0.13);
+            x.beginPath(); x.roundRect(bx + Math.floor(i / 7) * g, by + lab + (i % 7) * g, cell, cell, cell * 0.22); x.fill(); x.globalAlpha = ga;
+          }
+          x.restore();
+        }
+      }, 10);
+    } else if (e.t === "shelf") {
+      // Fila de carátulas verticales (juegos)
+      const ims = e.items.map(([k, id]) => imgs[k + id]).filter(Boolean); if (!ims.length) continue;
+      const pw = (MW - 4 * 20) / 5, ph = pw * 1.5;
+      block(ph, (y, k) => ims.forEach((im, i) => { const a = ease(k * 2 - i * 0.12); if (a <= 0) return;
+        x.save(); x.globalAlpha *= a; pic(x, im, M + pw / 2 + i * (pw + 20), y + ph / 2 + (1 - a) * 40, ph / 2, false); x.restore(); }), 34);
     } else if (e.t === "summary") {
       // Fila de fotos de tus 5 artistas, los minutos a todo el ancho (encogen, nunca se cortan) y las listas con miniatura
       const w = e.w, faces = w.top_artists.slice(0, 5).map((a) => imgs["a" + a.id]).filter(Boolean), off = faces.length ? 190 : 0, sp = Object.values(imgs).some((im) => im.src === "sp");
@@ -384,6 +436,7 @@ async function preload(slides) {
     if (s.art?.collage) wanted.push(...s.art.collage);
     for (const e of s.els) {
       if (e.t === "list") e.items.forEach((it) => wanted.push([it.kind, it.id]));
+      if (e.t === "shelf") wanted.push(...e.items);
       if (e.t === "summary") { e.w.top_artists.slice(0, 5).forEach((a) => wanted.push(["a", a.id])); e.w.top_tracks.slice(0, 5).forEach((t) => wanted.push(["t", t.id])); }
     }
   }
@@ -404,8 +457,9 @@ function go(i) {
   [...$("storyBars").children].forEach((b, j) => { b.firstChild.style.width = j < V.i ? "100%" : "0"; });
   $("storyAll").classList.toggle("hidden", V.i !== V.slides.length - 1 && !reduce());
 }
-async function open(w, year, who, slides) {
-  V.slides = slides || build(w, year, who); V.slides.forEach((s) => (s.lab = `${year === "all" ? "Desde siempre" : /^\d{4}$/.test(year) ? year : "Servidor"} · ${who}`));
+async function open(w, year, who, slides, zone = "Música") {
+  V.slides = slides || build(w, year, who);
+  V.slides.forEach((s) => (s.lab = [zone, year === "all" ? "Desde siempre" : /^\d{4}$/.test(year) ? year : null, who].filter(Boolean).join(" · ")));
   $("storyBars").innerHTML = V.slides.map(() => "<i><b></b></i>").join("");
   const c = canvas(); c.width = W; c.height = H;
   $("stories").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -470,6 +524,7 @@ if (typeof document !== "undefined" && $("stories")) {
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(V.i + 1); } if (e.key === "ArrowLeft") go(V.i - 1); if (e.key === "Escape") close();
   });
 }
-const openZone = (kind, d, year, who) => d && open(null, year, who, ZB[kind](d, year, who));
+const ZONE = { games: "Juegos", sleep: "Salud", tasks: "Taller", server: "Servidor" };
+const openZone = (kind, d, year, who) => d && open(null, year, who, ZB[kind](d, year, who), ZONE[kind]);
 window.Stories = { open, openZone, zones: ZB, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
 })();

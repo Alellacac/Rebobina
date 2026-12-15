@@ -95,9 +95,8 @@
         </div>
 
         <div class="card" id="calCard">
-          <h2>🗓️ Tu año, día a día</h2>
-          <div class="cal-scroll"><div class="cal" id="cal"></div></div>
-          <div class="cal-legend"><span class="muted small">Menos</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span class="muted small">Más</span></div>
+          <h2>🗓️ Día a día</h2>
+          <div class="heatbox" id="cal"></div>
         </div>
 
         <div class="grid2">
@@ -137,6 +136,7 @@
       <div class="filters"><label><span>Año</span><select id="gyear" class="yearsel"></select></label></div>
       <div id="gamesBody" class="hidden">
         <div class="cover cover-games">
+          <div class="shelf" id="gShelf" aria-hidden="true"></div>
           <div class="cover-text">
             <p class="kicker" id="gKicker"></p>
             <p class="cover-big"><b id="gHours">0</b><span>horas jugando</span></p>
@@ -145,10 +145,11 @@
           </div>
         </div>
         <div class="tiles" id="gTiles"></div>
-        <div class="card"><h2>📅 Horas por semana</h2><div class="bars weeks" id="gWeeks"></div></div>
+        <div class="card"><h2>🏆 Tus juegos</h2><ol class="posters" id="gTop"></ol></div>
+        <div class="card"><h2>🗓️ Día a día jugando</h2><div class="heatbox" id="gHeat"></div></div>
         <div class="grid2">
+          <div class="card"><h2>📅 Horas por semana</h2><div class="bars weeks" id="gWeeks"></div></div>
           <div class="card"><h2>🗓️ Horas por mes</h2><div class="bars" id="gMonths"></div></div>
-          <div class="card"><h2>🏆 Los que más</h2><ol class="rank games" id="gTop"></ol></div>
         </div>
       </div>
       <div class="card" id="steamCard">
@@ -194,6 +195,7 @@
           </div>
         </div>
         <div class="tiles" id="sTiles"></div>
+        <div class="card"><h2>🗓️ Noche a noche</h2><div class="heatbox" id="sHeat"></div></div>
         <div class="card hidden" id="sStagesCard"><h2>🧠 Cómo duermes</h2><div class="stack" id="sStages"></div><ul class="legend" id="sStagesLeg"></ul></div>
         <div class="card"><h2>🗓️ Tus últimas noches</h2><div class="bars nights" id="sLast"></div><p class="small muted">Horas por noche; en verde, las de 7 horas o más.</p></div>
         <div class="grid2">
@@ -212,6 +214,7 @@
           </div>
         </div>
         <div class="tiles" id="pTiles"></div>
+        <div class="card"><h2>🗓️ Día a día andando</h2><div class="heatbox" id="pHeat"></div></div>
         <div class="card"><h2>👟 Tus últimos días</h2><div class="bars nights" id="pLast"></div><p class="small muted">En verde, los días de 10.000 pasos o más.</p></div>
         <div class="grid2">
           <div class="card" id="pMonthsCard"><h2>📅 Pasos por mes</h2><div class="bars" id="pMonths"></div><p class="small muted">Media al día.</p></div>
@@ -243,6 +246,7 @@
           </div>
         </div>
         <div class="tiles" id="wTiles"></div>
+        <div class="card"><h2>🗓️ Día a día entrenando</h2><div class="heatbox" id="wHeat"></div></div>
         <div class="card"><h2>🏅 Qué haces</h2><div id="wSports"></div></div>
         <div class="grid2">
           <div class="card" id="wMonthsCard"><h2>📅 Entrenos por mes</h2><div class="bars" id="wMonths"></div></div>
@@ -305,6 +309,7 @@
           </div>
         </div>
         <div class="tiles" id="tTiles"></div>
+        <div class="card"><h2>🗓️ Día a día en el taller</h2><div class="heatbox" id="tHeat"></div></div>
         <div class="grid2">
           <div class="card"><h2>🧩 De qué tipo</h2><div class="meters" id="tKinds"></div></div>
           <div class="card"><h2>📍 Cómo acabaron</h2><div class="meters" id="tStates"></div></div>
@@ -335,6 +340,7 @@
           </div>
         </div>
         <div class="tiles" id="vTiles"></div>
+        <div class="card"><h2>🗓️ RAM día a día (todo el historial)</h2><div class="heatbox" id="vHeat"></div></div>
         <div class="card"><h2>📈 RAM a lo largo del tiempo</h2><div class="bars series" id="vSeries"></div><p class="small muted" id="vSeriesNote"></p></div>
         <div class="card"><h2>⏰ RAM según la hora</h2><div class="bars hours" id="vHours"></div></div>
         <div class="grid2">

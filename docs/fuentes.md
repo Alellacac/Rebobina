@@ -127,6 +127,15 @@ Cómo se conecta Spotify **sin que nadie tenga Premium**. Lo revisado en las fue
   MP3); si la canción no está en Jellyfin, se busca por nombre; si no, Spotify (si alguien lo conectó). Se guardan en
   `./data/art` (≈30 KB cada una, solo las que se ven) y el navegador las guarda 30 días.
   📖 Normas de Spotify: sus imágenes no se recortan ni llevan nada encima, y se dice que son de Spotify.
+- Carátulas de juegos: la vertical de la biblioteca de Steam (`library_600x900.jpg`) y, si el juego no tiene, su
+  cabecera (`header.jpg`), del CDN público de Steam (`STEAM_CDN`), sin clave. Las pide el servidor (`api/art/g/<appid>`)
+  y se guardan en `./data/art` como las demás. ✅ Probado con un Steam simulado (test); ⚠️ la descarga real desde el
+  CDN no se ha podido probar desde el entorno de desarrollo (bloqueado); son las direcciones públicas de la
+  tienda de Steam.
+- **Mapa de días** (como el de GitHub) en cada zona: un bloque por mes, 4 tonos por cuartiles de los días con algo
+  (así un día récord no apaga el resto). Con «Todo», los últimos 12 meses. Música: minutos; Juegos: horas; Salud:
+  horas de sueño (por el día del despertar), pasos y minutos de entreno; Taller: encargos; Servidor: % de RAM medio de
+  cada día con todo lo guardado. Se toca un día para ver su dato. Va también en las historias de cada zona.
 - Géneros y décadas: ✅ de las etiquetas de cada canción en Jellyfin (`Genres`, `ProductionYear`). 📖 Spotify quitó los
   géneros de su API en 2026; de Spotify solo sale el año del disco.
 - Descubrimientos (canciones y artistas que escuchas por primera vez ese año), racha de días seguidos, canción más
@@ -151,8 +160,8 @@ clave normalizada:
 
 ## 5. Cómo se exporta y se hacen historias
 
-- **Historias** (Música › «Ver tus historias»): hasta 16 de 1080×1920 al estilo de Rebobina: colores planos, letra
-  Archivo, formas que giran y carátulas reales. Se ven animadas; se toca a los lados para cambiar y se mantiene para
+- **Historias** («Ver tus historias» en cada zona): hasta 17 de 1080×1920 al estilo de Rebobina: colores planos, letra
+  Archivo, formas que giran, carátulas reales (también las de tus juegos) y tu año día a día. Se ven animadas; se toca a los lados para cambiar y se mantiene para
   pausar. «Compartir esta», «Todas (PNG)» y **«🎬 Vídeo»** (todas seguidas, 3,5 s cada una; MP4 si el navegador sabe
   —Safari, Chrome nuevo— o WebM). En el móvil se abre el menú de compartir (Instagram, WhatsApp…).
 - **Para Rebobina**: Fuentes › «Descargar mis escuchas (.json)» → formato de historial ampliado de Spotify. En

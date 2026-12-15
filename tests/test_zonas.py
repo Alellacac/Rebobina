@@ -33,6 +33,7 @@ def test_sueno_csv_propio_y_medias(wr):
     assert s["wake"] == "07:00" and s["good_pct"] == 50 and s["longest"] == {"day": "2099-03-02", "min": 480}
     assert s["stages"] == {"deep": 19, "light": 52, "rem": 21, "awake": 8}
     assert s["months"][2] == 420
+    assert s["calendar"] == {"2099-03-02": 480, "2099-03-03": 360}, "el mapa de días va por el día del despertar, sin siestas"
     assert up(c, csv.encode()).json()["added"] == 0, "subirlo dos veces no duplica"
     assert c.get("/api/sleep", headers=H("pepe")).json()["nights"] == 0
 
@@ -107,6 +108,7 @@ def test_encargos_y_horas_del_pc(wr, monkeypatch):
     assert dict(s["kinds"]) == {"Vídeo": 1, "Sistema": 1, "Presentación": 1}
     assert s["avg_min"] == 30 and s["months"][5] == 2 and s["busiest"] == {"day": "2099-06-01", "n": 2}
     assert s["pc_hours"] == pytest.approx(10 / 60, abs=0.05)
+    assert s["calendar"] == {"2099-06-01": 2, "2099-07-02": 1}
     assert c.get("/api/tasks", headers=H("pepe", True)).status_code == 403, "ni un admin ve los encargos de otro"
     assert c.get("/api/me", headers=H("ana")).json()["zones"]["tasks"] is True
 
@@ -134,6 +136,7 @@ def test_servidor_medias_y_quien_gasta(wr, monkeypatch):
     assert s["processes"][0]["name"] == "java" and s["processes"][1] == {"name": "php-fpm", "avg": 2**30, "max": 2**30}
     assert [x["name"] for x in s["containers"]] == ["minecraft-server"]
     assert s["disks"] == [{"label": "HDD", "used": 100, "total": 1000, "change": 0}]
+    assert s["calendar"] == {"2099-08-01": 62.5}, "RAM media de cada día"
 
 
 def test_copia_real_de_mi_fitness_cifrada(wr):

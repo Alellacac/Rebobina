@@ -1114,20 +1114,32 @@ def resolve_art(kind: str, rid: int) -> tuple[bytes | None, str]:
     return None, "none"
 
 
+# Carátulas de juego: la vertical de la biblioteca de Steam y, si el juego no tiene,
+# su cabecera. Salen del CDN público de Steam, sin clave, y se guardan aquí como las demás.
+STEAM_CDN = os.getenv("STEAM_CDN", "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps").rstrip("/")
+
+
+def steam_art(appid: int) -> tuple[bytes | None, str]:
+    for name in ("library_600x900.jpg", "library_600x900_2x.jpg", "header.jpg"):
+        if data := _download(f"{STEAM_CDN}/{appid}/{name}"):
+            return data, "st"
+    return None, "none"
+
+
 @app.get("/api/art/{kind}/{rid}")
 def art(kind: str, rid: int, x_auth_user: str | None = Header(default=None),
         x_auth_admin: str | None = Header(default=None)) -> Response:
     who(x_auth_user, x_auth_admin)
-    if kind not in ("t", "a"):
+    if kind not in ("t", "a", "g") or not 0 < rid < 10**10:
         raise HTTPException(404, "No existe")
     os.makedirs(ART_DIR, exist_ok=True)
     base = os.path.join(ART_DIR, f"{kind}{rid}")
-    found = next((f"{base}.{s}" for s in ("jf", "sp", "none") if os.path.exists(f"{base}.{s}")), None)
+    found = next((f"{base}.{s}" for s in ("jf", "sp", "st", "none") if os.path.exists(f"{base}.{s}")), None)
     if found and found.endswith(".none") and time.time() - os.path.getmtime(found) > 7 * 86400:
         os.remove(found)                   # sin imagen: se vuelve a buscar cada semana
         found = None
     if not found:
-        data, src = resolve_art(kind, rid)
+        data, src = steam_art(rid) if kind == "g" else resolve_art(kind, rid)
         found = f"{base}.{src if data else 'none'}"
         with open(found, "wb") as f:
             f.write(data or b"")
@@ -1683,7 +1695,7 @@ def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
             "years": sorted({r["day"][:4] for r in rows}, reverse=True),
             "last_poll": fmt_ts(acc and acc["last_poll"]), "since": first, "minutes": sum(months),
             "months": months if year != "all" else None, "top": top[:10], "games_count": len(top),
-            "weeks": weeks if year != "all" else None, "days_played": len(days),
+            "weeks": weeks if year != "all" else None, "days_played": len(days), "calendar": days,
             "best_week": ({"week": weeks.index(max(weeks)) + 1, "minutes": max(weeks)} if year != "all" and max(weeks) else None),
             "best_day": ({"day": k, "minutes": v} if (k := max(days, key=days.get, default=None)) and (v := days[k]) else None)}
 
