@@ -26,6 +26,8 @@
     <button class="tab on" data-tab="wrap"><span>🎧</span>Música</button>
     <button class="tab" data-tab="juegos"><span>🎮</span>Juegos</button>
     <button class="tab" data-tab="sueno"><span>❤️</span>Salud</button>
+    <button class="tab" data-tab="lugares"><span>🗺️</span>Lugares</button>
+    <button class="tab" data-tab="pc"><span>⌨️</span>PC</button>
     <button class="tab hidden" data-tab="taller" id="tallerTab"><span>🛠️</span>Taller</button>
     <button class="tab hidden" data-tab="servidor" id="servidorTab"><span>🖥️</span>Servidor</button>
   </nav>
@@ -293,6 +295,86 @@
           <input type="file" id="sleepFile" accept=".zip,.csv,.json,.db,.sqlite" multiple hidden>
         </label>
         <div class="actions left"><button class="btn small danger hidden" id="sleepDel">Borrar mis datos de salud</button></div>
+      </div>
+    </section>
+
+    <!-- LUGARES -->
+    <section id="tab-lugares" class="pane zone hidden">
+      <div class="filters"><label><span>Año</span><select id="lyear" class="yearsel"></select></label></div>
+      <div class="card hidden" id="placesOff"><h2>🗺️ Aún no hay lugares</h2><p>Sube abajo tu cronología de Google Maps y verás tus ciudades, tus kilómetros y tu año en un mapa.</p></div>
+      <div id="placesBody" class="hidden">
+        <div class="cover cover-places">
+          <div class="cover-text">
+            <p class="kicker" id="plKicker"></p>
+            <p class="cover-big"><b id="plKm">0</b><span>kilómetros</span></p>
+            <p id="plSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="places">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="plTiles"></div>
+        <div class="card"><h2>🗺️ Por dónde has pasado</h2>
+          <div class="seg" id="plView" role="group" aria-label="Qué parte del mapa"><button data-s="near" class="on">Cerca de casa</button><button data-s="all">Todo</button></div>
+          <div class="geomap" id="plMap" role="img" aria-label="Mapa con las zonas por las que has pasado"></div>
+          <p class="muted small">Cada punto es una casilla de 1 km. Cuanto más claro, más días. Mapa: Natural Earth. Ciudades: GeoNames (CC BY 4.0).</p></div>
+        <div class="card"><h2>🗓️ Kilómetros, día a día</h2><div class="heatbox" id="plHeat"></div></div>
+        <div class="grid2">
+          <div class="card"><h2>🏙️ Tus ciudades</h2><div class="meters" id="plCities"></div></div>
+          <div class="card"><h2>🚲 Cómo te mueves</h2><div class="meters" id="plModes"></div></div>
+        </div>
+        <div class="card" id="plMonthsCard"><h2>📅 Kilómetros por mes</h2><div class="bars" id="plMonths"></div></div>
+        <div class="card"><h2>📍 Los sitios a los que más vas</h2>
+          <p class="muted small">Google no pone los nombres en el archivo. Mira dónde es y ponle el tuyo. «Ver» abre OpenStreetMap en otra pestaña.</p>
+          <ul class="spots" id="plSpots"></ul></div>
+      </div>
+      <div class="card">
+        <h2>⬆️ Subir tu cronología</h2>
+        <p>Solo la ves tú, ni siquiera los admins. Se guardan los sitios, los trayectos y las zonas de 1 km; el recorrido exacto se descarta.</p>
+        <details><summary><b>▸ Cómo sacar el archivo</b></summary>
+          <ul class="help"><li><b>Android</b>: Ajustes del móvil › Ubicación › Servicios de ubicación › Cronología › Exportar datos. Sale <code>Timeline.json</code>.</li>
+            <li><b>iPhone</b>: Google Maps › tu foto › Tu cronología › ⋯ › Ajustes de ubicación y privacidad › Exportar datos de la cronología.</li>
+            <li>También vale el ZIP antiguo de Google Takeout.</li></ul></details>
+        <label class="drop" id="placesDrop" tabindex="0">
+          <span class="drop-icon">🗺️</span><b id="placesDropText">Toca para elegir el archivo</b><span class="muted small">JSON o ZIP</span>
+          <input type="file" id="placesFile" accept=".json,.zip" hidden multiple>
+        </label>
+        <div class="actions left"><button class="btn small danger hidden" id="placesDel">Borrar mis lugares</button></div>
+      </div>
+    </section>
+
+    <!-- PC -->
+    <section id="tab-pc" class="pane zone hidden">
+      <div class="filters"><label><span>Año</span><select id="cyear" class="yearsel"></select></label></div>
+      <div class="card hidden" id="pcOff"><h2>⌨️ Aún no hay horas de PC</h2><p>Instala ActivityWatch en tu PC, déjalo unos días y sube abajo lo que exporta.</p></div>
+      <div id="pcBody" class="hidden">
+        <div class="cover cover-pc">
+          <div class="cover-text">
+            <p class="kicker" id="cKicker"></p>
+            <p class="cover-big"><b id="cHours">0</b><span>horas</span></p>
+            <p id="cSub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="pc">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="cTiles"></div>
+        <div class="card"><h2>🧩 Tus programas</h2><div class="meters" id="cApps"></div></div>
+        <div class="card"><h2>🗓️ Día a día con el PC</h2><div class="heatbox" id="cHeat"></div></div>
+        <div class="grid2">
+          <div class="card"><h2>⏰ A qué hora lo usas</h2><div class="bars hours" id="cHoursBars"></div></div>
+          <div class="card"><h2>📆 Qué día de la semana</h2><div class="bars" id="cWeek"></div></div>
+        </div>
+        <div class="card" id="cMonthsCard"><h2>📅 Horas por mes</h2><div class="bars" id="cMonths"></div></div>
+      </div>
+      <div class="card">
+        <h2>⬆️ Subir tus horas de PC</h2>
+        <p>Solo se guarda cuánto rato usas cada programa. Los títulos de las ventanas (webs, documentos, chats) se descartan al leer el archivo.</p>
+        <details><summary><b>▸ Cómo sacar el archivo</b></summary>
+          <ul class="help"><li>Instala <a href="https://activitywatch.net/" target="_blank" rel="noopener">ActivityWatch</a> (gratis, libre y sin nube). Cuenta desde el día en que lo instalas.</li>
+            <li>Ábrelo en <code>http://localhost:5600</code> y entra en <b>Raw Data › Export all buckets as JSON</b>.</li>
+            <li>Súbelo cuando quieras: los días repetidos se sustituyen, no se suman.</li></ul></details>
+        <label class="drop" id="pcDrop" tabindex="0">
+          <span class="drop-icon">⌨️</span><b id="pcDropText">Toca para elegir el archivo</b><span class="muted small">JSON o ZIP</span>
+          <input type="file" id="pcFile" accept=".json,.zip" hidden multiple>
+        </label>
+        <div class="actions left"><button class="btn small danger hidden" id="pcDel">Borrar mis horas de PC</button></div>
       </div>
     </section>
 

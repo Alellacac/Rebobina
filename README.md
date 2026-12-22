@@ -10,6 +10,9 @@ Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
 - **Juegos**: tus horas de Steam por semana y mes, tus juegos y tus récords.
 - **Salud**: lo que exporta tu reloj (la copia de Mi Fitness tal cual, Health Connect o un CSV): sueño (horas, a qué
   hora te acuestas, fases, rachas), pasos y pulso en reposo.
+- **Lugares**: tu cronología de Google Maps: ciudades, kilómetros, cómo te mueves y tu año en un mapa. Solo la ves tú,
+  ni siquiera el admin, y el mapa se dibuja en casa.
+- **PC**: horas por programa, de lo que exporta [ActivityWatch](https://activitywatch.net/). Sin títulos de ventanas.
 - **Taller**: si tienes un servicio que hace encargos por ti, cuántos, de qué tipo, cuánto tardan y cuántas horas
   estuvo encendido el equipo que los hace (solo lo ve su dueño).
 - **Servidor** (solo admins): RAM, CPU, temperatura, los contenedores y procesos que más memoria gastan y cómo se
@@ -17,12 +20,14 @@ Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
 
 ![Pestaña Música](docs/capturas/musica.jpg)
 
-<details><summary>Más capturas: historias, móvil, Juegos, Salud, Taller y Servidor</summary>
+<details><summary>Más capturas: historias, móvil, Juegos, Salud, Lugares, PC, Taller y Servidor</summary>
 
 ![Historias 9:16 para compartir](docs/capturas/historias.jpg)
 ![En el móvil](docs/capturas/movil.jpg)
 ![Juegos](docs/capturas/juegos.jpg)
 ![Salud](docs/capturas/salud.jpg)
+![Lugares](docs/capturas/lugares.jpg)
+![PC](docs/capturas/pc.jpg)
 ![Taller](docs/capturas/taller.jpg)
 ![Servidor](docs/capturas/servidor.jpg)
 
@@ -57,6 +62,8 @@ persona conecta lo suyo (ListenBrainz, Spotify, Steam o su archivo de Spotify) e
 | Steam | Tu SteamID y tu clave de la Web API (Fuentes) | Horas por mes y juegos del año, desde el día que lo conectas |
 | Otras apps | Un JSON con fecha, canción y artista | Lo que sea |
 | Sueño | Subir el archivo de tu reloj en la pestaña Sueño | Noches, horario, fases y rachas |
+| Google Maps | Exportar la cronología en el móvil y subir el JSON en la pestaña Lugares | Ciudades, trayectos y mapa |
+| ActivityWatch | Exportar todo a JSON y subirlo en la pestaña PC | Horas por programa |
 | Encargos | Una dirección que devuelva tus encargos en JSON (Admin › Ajustes) | La pestaña Taller |
 | Servidor | Una dirección que devuelva el estado del servidor en JSON (Admin › Ajustes) | La pestaña Servidor |
 
@@ -89,4 +96,5 @@ DATA_DIR=./data uvicorn app.main:app --reload --port 8080
 
 ## Licencia
 
-Código: [Apache-2.0](LICENSE). Fuente Archivo: SIL Open Font License ([web/fonts/OFL.txt](web/fonts/OFL.txt)).
+Código: [Apache-2.0](LICENSE). Fuente Archivo: SIL Open Font License ([web/fonts/OFL.txt](web/fonts/OFL.txt)). Mapa y ciudades: Natural Earth
+(dominio público) y GeoNames (CC BY 4.0), ver [app/geo/LEEME.md](app/geo/LEEME.md).

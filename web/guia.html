@@ -37,6 +37,8 @@
         <div style="background:var(--lime)"><b>🎧 Música</b><br>Jellyfin, Spotify (en directo, archivo o ListenBrainz) y otras apps.</div>
         <div style="background:var(--sand)"><b>🎮 Juegos</b><br>Tus horas de Steam por semana y mes.</div>
         <div style="background:#b49bff"><b>❤️ Salud</b><br>Sueño, pasos y pulso en reposo de tu reloj.</div>
+        <div style="background:#7cc7ff"><b>🗺️ Lugares</b><br>Tus ciudades y kilómetros, de Google Maps. Solo los ves tú.</div>
+        <div style="background:#c7a6ff"><b>⌨️ PC</b><br>Horas por programa, de ActivityWatch.</div>
         <div style="background:var(--orange)"><b>🛠️ Taller</b><br>Los encargos que hace un servicio por ti.</div>
         <div style="background:var(--mint)"><b>🖥️ Servidor</b><br>RAM, CPU, contenedores y discos (solo admins).</div>
       </div>
@@ -73,6 +75,8 @@ docker compose up -d</pre>
         <tr><td>🎧 Música</td><td>Música › Fuentes</td><td>Conectar Spotify o ListenBrainz, o subir tu archivo de Spotify (el ZIP tal cual). Jellyfin lo conecta el admin.</td></tr>
         <tr><td>🎮 Juegos</td><td>La propia pestaña</td><td>Tu perfil de Steam y tu clave de la Web API (gratis). Las horas cuentan desde el día en que lo conectas.</td></tr>
         <tr><td>❤️ Salud</td><td>La propia pestaña</td><td>La copia de tus datos de Mi Fitness (account.xiaomi.com › Privacidad › Gestionar tus datos) o de Health Connect. Se sube el ZIP con su contraseña.</td></tr>
+        <tr><td>🗺️ Lugares</td><td>La propia pestaña</td><td>La cronología de Google Maps, exportada desde el móvil (<code>Timeline.json</code>). La pestaña dice cómo.</td></tr>
+        <tr><td>⌨️ PC</td><td>La propia pestaña</td><td>ActivityWatch en tu PC (gratis) y su exportación a JSON. Cuenta desde el día en que lo instalas.</td></tr>
         <tr><td>🛠️ Taller</td><td>Admin › Ajustes</td><td>Una dirección que devuelva tus encargos en JSON (formato en <code>docs/fuentes.md</code>). Solo la ve su dueño.</td></tr>
         <tr><td>🖥️ Servidor</td><td>Admin › Ajustes</td><td>Una dirección que devuelva el estado del servidor en JSON. Solo la ven los admins.</td></tr>
       </table>

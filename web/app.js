@@ -133,7 +133,7 @@ function show(tab) {
   $("adminTab").classList.toggle("on", tab === "admin");
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
   document.body.dataset.zone = zone;
-  ({ wrap: loadWrap, juegos: loadGames, sueno: loadSleep, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
+  ({ wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #adminTab"); if (b) show(b.dataset.tab); });
 
@@ -677,26 +677,117 @@ function renderHealthExtra(s) {
     if (b?.months) $("bMonths").innerHTML = bars(months0(b.months), MES1, undefined, (x) => `${nf(x)} kg`);
   }
 }
-async function sleepUpload(list) {
-  const t = $("sleepDropText"), label = t.textContent, msgs = [];
-  try {
-    for (const f of list) {
-      t.textContent = `Subiendo y leyendo ${f.name}… (una copia grande tarda un minuto)`;
-      msgs.push((await api("/sleep/import", { method: "POST", body: f,
-        headers: { "X-File-Name": encodeURIComponent(f.name), "X-Zip-Password": encodeURIComponent($("zipPw").value) } })).message);
-    }
-  } finally { t.textContent = label; }
-  toast(msgs.join(" ")); loadSleep();
+// Zona de subir archivos: elegirlos o soltarlos encima, uno detrás de otro
+function dropZone(id, path, reload, headers = () => ({})) {
+  const box = $(id + "Drop"), file = $(id + "File"), t = $(id + "DropText"), label = t.textContent;
+  const send = run(async (list) => {
+    const msgs = [];
+    try {
+      for (const f of list) {
+        t.textContent = `Subiendo y leyendo ${f.name}… (una copia grande tarda un minuto)`;
+        msgs.push((await api(path, { method: "POST", body: f, headers: { "X-File-Name": encodeURIComponent(f.name), ...headers() } })).message);
+      }
+    } finally { t.textContent = label; }
+    if (msgs.length) { toast(msgs.join(" ")); reload(); }
+  });
+  file.addEventListener("change", () => { const f = [...file.files]; file.value = ""; send(f); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } });
+  box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("over"); });
+  box.addEventListener("dragleave", () => box.classList.remove("over"));
+  box.addEventListener("drop", (e) => { e.preventDefault(); box.classList.remove("over"); send([...e.dataTransfer.files]); });
 }
-$("sleepFile").addEventListener("change", run(async (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await sleepUpload(f); }));
-$("sleepDrop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("sleepFile").click(); } });
-$("sleepDrop").addEventListener("dragover", (e) => { e.preventDefault(); $("sleepDrop").classList.add("over"); });
-$("sleepDrop").addEventListener("dragleave", () => $("sleepDrop").classList.remove("over"));
-$("sleepDrop").addEventListener("drop", run(async (e) => { e.preventDefault(); $("sleepDrop").classList.remove("over"); await sleepUpload([...e.dataTransfer.files]); }));
-$("sleepDel").addEventListener("click", run(async () => {
-  if (!confirm("¿Borrar todas tus noches? Las puedes volver a subir cuando quieras.")) return;
-  toast((await api("/sleep", { method: "DELETE" })).message); loadSleep();
+const delBtn = (id, path, ask, reload) => $(id).addEventListener("click", run(async () => {
+  if (!confirm(ask)) return;
+  toast((await api(path, { method: "DELETE" })).message); reload();
 }));
+dropZone("sleep", "/sleep/import", () => loadSleep(), () => ({ "X-Zip-Password": encodeURIComponent($("zipPw").value) }));
+delBtn("sleepDel", "/sleep", "¿Borrar todas tus noches? Las puedes volver a subir cuando quieras.", () => loadSleep());
+
+// ---- Lugares (solo los tuyos: aquí no hay selector de persona) ----
+const country = (cc) => { try { return new Intl.DisplayNames("es", { type: "region" }).of(cc); } catch { return cc; } };
+let coast = null, plView = "near";
+const loadPlaces = run(async () => {
+  const p = await api(`/places?year=${sel.year}`); zdata.places = p; if (fillYears($("lyear"), p.years, loadPlaces)) return;
+  $("placesOff").classList.toggle("hidden", p.days > 0); $("placesBody").classList.toggle("hidden", !p.days);
+  $("placesDel").classList.toggle("hidden", !p.years.length);
+  if (!p.days) return;
+  p.country_names = p.countries.map(country);
+  $("plKicker").textContent = sel.year === "all" ? "Todo lo que te has movido" : `Tu ${sel.year} en movimiento`;
+  $("plKm").textContent = nf(p.km);
+  $("plSub").textContent = `${pl(p.cities_count, "ciudad", "ciudades")} en ${pl(p.countries.length, "país", "países")}.` + (p.km_ground < p.km ? ` Sin contar aviones, ${nf(p.km_ground)} km.` : "");
+  tiles("plTiles", [[nf(p.cities_count), "ciudades y pueblos"], [nf(p.countries.length), p.country_names.slice(0, 4).join(", ") || "países"],
+    p.new_cities.length && [nf(p.new_cities.length), `que no habías pisado: ${p.new_cities.slice(0, 3).join(", ")}`],
+    p.far && [`${nf(p.far.km)} km`, `lo más lejos de casa: ${p.far.city || "sin ciudad cerca"}, el ${day(p.far.day, LONG)}`],
+    p.best && [`${nf(p.best.km)} km`, `tu día con más, el ${day(p.best.day, LONG)}`], [nf(p.cells.length), "casillas de 1 km pisadas"]]);
+  heat("plHeat", p.calendar, { fmt: (v) => `${nf(v)} km`, color: "#7cc7ff", what: "días en movimiento", bestLabel: "el que más" });
+  $("plCities").innerHTML = meters(p.cities.slice(0, 12).map((c) => ({ name: c.name, v: c.days, c })), (v) => pl(v, "día", "días"), (x) => (x.c.cc === p.countries[0] ? "" : country(x.c.cc)));
+  $("plModes").innerHTML = meters(p.modes.map((m) => ({ name: m.mode, v: m.km, m })), (v) => `${nf(v)} km`, (x) => `${pl(x.m.n, "trayecto", "trayectos")} · ${nf(x.m.hours)} h`);
+  $("plMonthsCard").classList.toggle("hidden", !p.months);
+  if (p.months) $("plMonths").innerHTML = bars(p.months, MES1, undefined, (v) => `${nf(v)} km`);
+  $("plSpots").innerHTML = p.places.map((s, i) => `<li><div><b>${esc(s.name || `Sitio en ${s.city || "el campo"}`)}</b><span class="sub">${pl(s.n, "visita", "visitas")} · ${nf(s.hours)} h${s.name && s.city ? ` · ${esc(s.city)}` : ""}</span></div>
+    <a class="btn small" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lon}#map=17/${s.lat}/${s.lon}">Ver</a>
+    <button class="btn small" data-spot="${i}">${s.name ? "Cambiar" : "Nombrar"}</button></li>`).join("");
+  coast ||= await fetch("mapa.json").then((r) => r.json()).then(({ transform: { scale: [sx, sy], translate: [tx, ty] }, arcs }) =>
+    arcs.map((a) => { let x = 0, y = 0; return a.map(([dx, dy]) => [(x += dx) * sx + tx, (y += dy) * sy + ty]); }));
+  drawMap();
+});
+// Fronteras y costas (Natural Earth) con tus casillas encima. Se dibuja aquí: ningún servidor de mapas ve dónde has estado.
+function drawMap() {
+  const p = zdata.places, box = $("plMap"), W = box.clientWidth; if (!p?.cells || !coast || !W) return;
+  const H = Math.round(Math.min(W * 0.75, 560)), near = plView === "near" && p.home;
+  let la0, la1, lo0, lo1;
+  if (near) [la0, la1, lo0, lo1] = [p.home[0] - 0.6, p.home[0] + 0.6, p.home[1] - 0.6, p.home[1] + 0.6];
+  else { la0 = lo0 = 1e9; la1 = lo1 = -1e9; for (const [a, o] of p.cells) { la0 = Math.min(la0, a); la1 = Math.max(la1, a); lo0 = Math.min(lo0, o); lo1 = Math.max(lo1, o); } }
+  const cla = (la0 + la1) / 2, clo = (lo0 + lo1) / 2, f = Math.max(0.2, Math.cos((cla * Math.PI) / 180));
+  const k = Math.min(W / (Math.max(lo1 - lo0, 0.3) * f), H / Math.max(la1 - la0, 0.3)) * (near ? 1 : 0.86);   // píxeles por grado
+  const X = (o) => +(W / 2 + (o - clo) * f * k).toFixed(1), Y = (a) => +(H / 2 - (a - cla) * k).toFixed(1);
+  const inside = (o, a) => X(o) > -W && X(o) < 2 * W && Y(a) > -H && Y(a) < 2 * H;
+  const lines = coast.filter((a) => a.some(([o, l]) => inside(o, l))).map((a) => "M" + a.map(([o, l]) => `${X(o)} ${Y(l)}`).join("L")).join("");
+  const ns = p.cells.map((c) => c[2]).sort((a, b) => a - b), q = [0.6, 0.9].map((x) => ns[Math.floor(x * (ns.length - 1))]);
+  const dots = ["", "", ""];
+  for (const [a, o, n] of p.cells) if (inside(o, a)) dots[q.filter((x) => n > x).length] += `M${X(o)} ${Y(a)}h0`;
+  const r = Math.max(3.5, Math.min(12, k * 0.01)), used = [], fs = W < 500 ? 12 : 13;
+  const labels = p.cities.map((c) => {                       // las ciudades con más días; se salta la que pisaría a otra
+    const x = X(c.lon), y = Y(c.lat) - r - 5, w = c.name.length * fs * 0.32 + 5;
+    if (used.length >= 14 || x - w < 2 || x + w > W - 2 || y < fs || y > H - 4 || used.some(([ux, uy, uw]) => Math.abs(ux - x) < uw + w && Math.abs(uy - y) < fs + 3)) return "";
+    used.push([x, y, w]); return `<text x="${x}" y="${y}">${esc(c.name)}</text>`;
+  }).join("");
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path class="ln" d="${lines}"/>
+    ${dots.map((d, i) => `<path class="d${i}" stroke-width="${r.toFixed(1)}" d="${d}"/>`).join("")}<g font-size="${fs}">${labels}</g></svg>`;
+}
+$("plView").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; plView = b.dataset.s; segOn($("plView"), plView); drawMap(); });
+new ResizeObserver(() => { if ($("plMap").firstChild?.getAttribute?.("width") !== String($("plMap").clientWidth)) drawMap(); }).observe($("plMap"));
+$("plSpots").addEventListener("click", run(async (e) => {
+  const b = e.target.closest("[data-spot]"); if (!b) return;
+  const s = zdata.places.places[b.dataset.spot], name = prompt("¿Cómo se llama este sitio? (vacío: quitar el nombre)", s.name || "");
+  if (name === null) return;
+  toast((await api("/places/name", { method: "POST", json: { lat: s.lat, lon: s.lon, name } })).message); loadPlaces();
+}));
+$("lyear").addEventListener("change", (e) => { sel.year = e.target.value; loadPlaces(); });
+dropZone("places", "/places/import", () => loadPlaces());
+delBtn("placesDel", "/places", "¿Borrar todos tus lugares? Los puedes volver a subir cuando quieras; los nombres que has puesto se pierden.", () => loadPlaces());
+
+// ---- PC (horas por programa) ----
+const loadPc = run(async () => {
+  const c = await api(`/pc?year=${sel.year}`); zdata.pc = c; if (fillYears($("cyear"), c.years, loadPc)) return;
+  $("pcOff").classList.toggle("hidden", c.days > 0); $("pcBody").classList.toggle("hidden", !c.days);
+  $("pcDel").classList.toggle("hidden", !c.years.length);
+  if (!c.days) return;
+  $("cKicker").textContent = sel.year === "all" ? "Todo tu tiempo delante del PC" : `Tu ${sel.year} delante del PC`;
+  $("cHours").textContent = nf(Math.round(c.minutes / 60));
+  $("cSub").textContent = `${c.apps[0] ? `Con ${c.apps[0].name} a la cabeza. ` : ""}${pl(c.days, "día", "días")} con datos, desde el ${day(c.since, LONG)}.`;
+  tiles("cTiles", [[hm(c.avg_min), "al día, de media"], [nf(c.apps_count), "programas distintos"], [hm(c.best.min), `tu día más largo, el ${day(c.best.day, LONG)}`]]);
+  $("cApps").innerHTML = meters(c.apps.map((a) => ({ name: a.name, v: a.min, a })), hm, (x) => pl(x.a.days, "día", "días"));
+  heat("cHeat", c.calendar, { fmt: hm, color: "#c7a6ff", what: "días con el PC", bestLabel: "el más largo" });
+  const h = (v) => `${nf(v)} h`;
+  $("cHoursBars").innerHTML = bars(c.hours, c.hours.map((_, i) => (i % 6 ? "" : String(i))), undefined, h);
+  $("cWeek").innerHTML = bars(c.weekdays, DIAS, undefined, (v) => `${h(v)} de media`);
+  $("cMonthsCard").classList.toggle("hidden", !c.months);
+  if (c.months) $("cMonths").innerHTML = bars(c.months, MES1, undefined, h);
+});
+$("cyear").addEventListener("change", (e) => { sel.year = e.target.value; loadPc(); });
+dropZone("pc", "/pc/import", () => loadPc());
+delBtn("pcDel", "/pc", "¿Borrar tus horas de PC? Las puedes volver a subir cuando quieras.", () => loadPc());
 
 const STATE = { hecho: "Hechos", fallido: "Fallidos", cancelado: "Cancelados", pendiente: "Pendientes", en_marcha: "En marcha" };
 const loadTasks = run(async () => {
@@ -754,7 +845,7 @@ $("srvDays").addEventListener("click", (e) => { const b = e.target.closest("butt
 
 document.addEventListener("click", run(async (e) => {
   const b = e.target.closest("[data-story]"); if (!b) return;
-  const k = b.dataset.story, who = sel.user || me.user;
+  const k = b.dataset.story, who = ["places", "pc"].includes(k) ? me.user : sel.user || me.user;
   if (k === "games") zdata.games = await api(`/steam?year=${sel.year}${userQ()}`);
   window.Stories.openZone(k, zdata[k], k === "server" ? srvDays : sel.year, who);
 }));
