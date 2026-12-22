@@ -221,6 +221,34 @@ empieza entre las 9 y las 20 h cuenta como siesta. La noche es del día en que t
   `despierto` en minutos.
 - Un ZIP con contraseña no se puede abrir: descomprímelo y sube los archivos de dentro.
 
+### Lugares (pestaña Lugares, solo los ve su dueño)
+
+Se sube la cronología de Google Maps (JSON o ZIP) y se lee por trozos, así que da igual que pese cientos de MB. Formas
+que se entienden (revisadas el 22-12-2026 en el código de Dawarich, que las importa):
+
+- **Android** (`Timeline.json`): `semanticSegments` con `visit`, `activity` y `timelinePath`; coordenadas `"41.6°, -4.7°"`.
+- **iPhone** (`location-history.json`): una lista con lo mismo; coordenadas `"geo:41.6,-4.7"` y números entre comillas.
+- **Takeout antiguo**: `timelineObjects` con `placeVisit` y `activitySegment` (coordenadas E7). Trae nombres de sitios.
+
+Qué se guarda: visitas (redondeadas a unos 100 m, con casa o trabajo si Google lo dice), trayectos (medio, metros y
+duración) y casillas de 0,01° (cerca de 1 km) por día. El recorrido exacto se descarta. Subir otra copia sustituye los
+días que trae. Las visitas dentro de otra (`hierarchyLevel` mayor que 0) no cuentan.
+
+- La ciudad es la población más cercana a menos de 30 km, dando ventaja a las grandes: cerca de un límite puede fallar.
+- Los kilómetros son los que calcula Google. Un día de ciudad es un día con alguna visita allí (una noche cuenta los dos).
+- Ciudad «nueva»: la primera visita de tu copia cae en ese año (el primer año con datos no se cuenta).
+- No se consulta nada fuera. Solo si pulsas «Ver» en un sitio se abre OpenStreetMap con sus coordenadas.
+
+**Probado con copias de prueba con esas formas; aún no con una real.**
+
+### PC (pestaña PC, cada uno lo suyo)
+
+ActivityWatch › Raw Data › Export all buckets as JSON (formato revisado el 22-12-2026 en el código de aw-server y
+aw-server-rust). Se usan los `currentwindow` (programa y rato) y los `afkstatus`: solo cuenta lo que coincide con
+`not-afk` en el mismo equipo. Dos ventanas a la vez no suman doble. Se guardan segundos por día y programa, y por día y
+hora; los títulos y las webs se descartan. La pantalla de bloqueo no cuenta. Subir otra copia sustituye los días que trae.
+**Probado con copias de prueba con esa forma; aún no con una real.**
+
 ### Encargos (REBOBINA_TASKS_URL, REBOBINA_TASKS_TOKEN, REBOBINA_TASKS_USER)
 
 Cada 5 minutos se lee la dirección. El token va en `Authorization: Bearer` y en `X-Internal-Token`. Respuesta:

@@ -177,6 +177,31 @@ const ZB = {
       { t: "heat", c: calInfo(s.nights ? s.calendar : p?.calendar, year), mini: true }]);
     return S;
   },
+  places(p, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, m1 = p.modes[0];
+    add("intro", P.blue, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: year === "all" ? "Lugares" : yl }, { t: "line", text: "Esto es lo que te has movido." }]);
+    add("km", P.sand, "vinyl", [{ t: "kicker", text: "Has recorrido" }, { t: "big", text: p.km, count: true }, { t: "hero", text: "kilómetros" }, { t: "line", text: m1 ? `Sobre todo ${m1.mode.toLowerCase()}: ${nf(m1.km)} km.` : "" }]);
+    if (p.cities.length > 1) add("ciudades", P.lime, null, [{ t: "kicker", text: `${nf(p.cities_count)} ciudades y pueblos` }, { t: "list", items: p.cities.slice(0, 5).map((c) => ({ name: c.name, sub: c.days === 1 ? "1 día" : `${nf(c.days)} días` })) }]);
+    if (p.new_cities.length) add("nuevas", P.pink, "burst", [{ t: "kicker", text: "Por primera vez" }, { t: "big", text: p.new_cities.length, count: true }, { t: "line", text: p.new_cities.slice(0, 5).join(", ") + "." }]);
+    if (p.far) add("lejos", P.navy, "burst", [{ t: "kicker", text: "Lo más lejos de casa" }, { t: "hero", text: p.far.city || "En ruta" }, { t: "line", text: `A ${nf(p.far.km)} km en línea recta.` }]);
+    const ph = heatSlide(p.calendar, year, P.mint, "en movimiento."); if (ph) S.push(ph);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `Lugares · ${yl}` }, { t: "big", text: nf(p.km) }, { t: "cells", items: [["Ciudades", nf(p.cities_count), 1], ["Países", nf(p.countries.length), 1],
+      ["Lo más lejos", p.far ? `${nf(p.far.km)} km` : "—", 1], ["Te mueves", m1?.mode || "—"], ["Tu día con más", p.best ? `${nf(p.best.km)} km` : "—", 1], ["Nuevas", nf(p.new_cities.length), 1]] }, { t: "heat", c: calInfo(p.calendar, year), mini: true }]);
+    return S;
+  },
+  pc(c, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, a1 = c.apps[0];
+    add("intro", P.lilac, "eq", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: year === "all" ? "PC" : yl }, { t: "line", text: "Esto es lo que has hecho delante del PC." }]);
+    add("horas", P.blue, "rings", [{ t: "kicker", text: "Le has dedicado" }, { t: "big", text: Math.round(c.minutes / 60), count: true }, { t: "hero", text: "horas" }, { t: "line", text: `${hm(c.avg_min)} al día, de media.` }]);
+    if (a1) add("top", P.orange, "number1", [{ t: "kicker", text: "El que más usas" }, { t: "hero", text: a1.name }, { t: "line", text: `${hm(a1.min)} en ${nf(a1.days)} días.` }]);
+    if (c.apps.length > 2) add("programas", P.lime, null, [{ t: "kicker", text: "Tus programas" }, { t: "list", items: c.apps.slice(0, 5).map((a) => ({ name: a.name, sub: hm(a.min) })) }]);
+    const hi = c.hours.indexOf(Math.max(...c.hours));
+    add("hora", P.navy, null, [{ t: "kicker", text: "Tu hora con más PC" }, { t: "hero", text: `Las ${hi}:00` }, { t: "bars", values: c.hours, labels: c.hours.map((_, i) => (i % 6 ? "" : String(i))), hi }]);
+    const ch = heatSlide(c.calendar, year, P.sand, "delante del PC."); if (ch) S.push(ch);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `PC · ${yl}` }, { t: "big", text: `${nf(Math.round(c.minutes / 60))} h` }, { t: "cells", items: [["Al día", hm(c.avg_min), 1], ["Programas", nf(c.apps_count), 1],
+      ["Lo que más", a1?.name || "—"], ["Tu hora", `${hi}:00`, 1], ["Tu día más largo", hm(c.best.min), 1], ["Días", nf(c.days), 1]] }, { t: "heat", c: calInfo(c.calendar, year), mini: true }]);
+    return S;
+  },
   tasks(t, year, who) {
     const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, k1 = t.kinds[0];
     add("intro", P.orange, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Taller" : yl }, { t: "line", text: "Esto es lo que le has pedido a tu taller." }]);
@@ -524,7 +549,7 @@ if (typeof document !== "undefined" && $("stories")) {
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(V.i + 1); } if (e.key === "ArrowLeft") go(V.i - 1); if (e.key === "Escape") close();
   });
 }
-const ZONE = { games: "Juegos", sleep: "Salud", tasks: "Taller", server: "Servidor" };
+const ZONE = { games: "Juegos", sleep: "Salud", places: "Lugares", pc: "PC", tasks: "Taller", server: "Servidor" };
 const openZone = (kind, d, year, who) => d && open(null, year, who, ZB[kind](d, year, who), ZONE[kind]);
 window.Stories = { open, openZone, zones: ZB, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
 })();

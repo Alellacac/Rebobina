@@ -118,7 +118,8 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS steam (user_id INTEGER NOT NULL, day TEXT NOT NULL, appid INTEGER NOT NULL,
           name TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY (user_id, appid, day)) WITHOUT ROWID;
         """)
-        zonas.init(c)
+        for z in (zonas, lugares, pc):
+            z.init(c)
         ucols = [r[1] for r in c.execute("PRAGMA table_info(users)")]
         for col in ("pw TEXT", "admin INTEGER NOT NULL DEFAULT 0"):
             if col.split()[0] not in ucols:
@@ -1609,7 +1610,8 @@ def admin_user_delete(name: str, x_auth_user: str | None = Header(default=None),
             raise HTTPException(404, "Ese usuario no existe")
         if c.execute("SELECT 1 FROM jf_users WHERE user_id=?", (r["id"],)).fetchone():
             raise HTTPException(400, "Tiene un usuario de Jellyfin enlazado: pásaselo antes a otra persona (abajo)")
-        for t in ("plays", "sessions", "sp_accounts", "lb_accounts", "steam_accounts", "steam"):
+        for t in ("plays", "sessions", "sp_accounts", "lb_accounts", "steam_accounts", "steam",
+                  "sleep", "steps", "rhr", "health", "workouts", "tasks", *lugares.TABLES, *pc.TABLES):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (r["id"],))
         c.execute("DELETE FROM users WHERE id=?", (r["id"],))
     return admin_users(x_auth_user, x_auth_admin)
@@ -1748,10 +1750,11 @@ def steam_disconnect(x_auth_user: str | None = Header(default=None), x_auth_admi
     return {"ok": True, "message": "Steam desconectado. Las horas ya apuntadas se quedan."}
 
 
-from . import zonas  # noqa: E402  (sueño, encargos y servidor; usa lo de arriba)
+from . import lugares, pc, zonas  # noqa: E402  (las otras zonas; usan lo de arriba)
 
 SETTINGS.update(zonas.SETTINGS)
-app.include_router(zonas.router)
+for _z in (zonas, lugares, pc):
+    app.include_router(_z.router)
 app.add_middleware(auth.Identity, lookup=session_user, trusted=trusted_user)
 
 # La web (index.html, app.js…) se sirve desde aquí mismo: todo lo que no es /api/ ni /health. La web no lleva nada

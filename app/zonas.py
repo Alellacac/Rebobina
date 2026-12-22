@@ -480,6 +480,19 @@ def tmp_dir() -> str:
     return d
 
 
+async def save_upload(request: Request, t: Any) -> None:
+    """Lo que manda el navegador, por trozos, a un archivo temporal (que se borra al acabar)."""
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_UPLOAD:
+            raise HTTPException(413, f"El archivo pasa de {MAX_UPLOAD // 2**20} MB")
+        t.write(chunk)
+    t.flush()
+    if not size:
+        raise HTTPException(400, "El archivo está vacío")
+
+
 def parse_upload(name: str, data: bytes, password: str = "") -> Found:
     """Para los tests y para quien tenga el archivo en memoria."""
     f = Found()
@@ -516,16 +529,9 @@ async def sleep_import(request: Request, x_auth_user: str | None = Header(defaul
     """Sube el archivo tal cual (la copia de Mi Fitness puede pesar cientos de MB): se escribe por trozos en la carpeta de
     datos, se lee y se borra."""
     name = M.who(x_auth_user, x_auth_admin)
-    f, size = Found(), 0
+    f = Found()
     with tempfile.NamedTemporaryFile(dir=tmp_dir()) as t:
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_UPLOAD:
-                raise HTTPException(413, f"El archivo pasa de {MAX_UPLOAD // 2**20} MB")
-            t.write(chunk)
-        t.flush()
-        if not size:
-            raise HTTPException(400, "El archivo está vacío")
+        await save_upload(request, t)
         # el navegador manda nombre y contraseña con encodeURIComponent (las cabeceras solo llevan ASCII)
         await asyncio.to_thread(parse_file, t.name, unquote(x_file_name or ""), unquote(x_zip_password or ""), f)
     if not f.sleeps and not f.steps and not f.rhr and not f.workouts and not f.metrics():
