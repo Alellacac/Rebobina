@@ -118,7 +118,7 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS steam (user_id INTEGER NOT NULL, day TEXT NOT NULL, appid INTEGER NOT NULL,
           name TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY (user_id, appid, day)) WITHOUT ROWID;
         """)
-        for z in (zonas, lugares, pc):
+        for z in (zonas, lugares, pc, youtube):
             z.init(c)
         ucols = [r[1] for r in c.execute("PRAGMA table_info(users)")]
         for col in ("pw TEXT", "admin INTEGER NOT NULL DEFAULT 0"):
@@ -140,6 +140,14 @@ def init_db() -> None:
                 if f.endswith(".none"):
                     os.remove(os.path.join(ART_DIR, f))
         kv_set(c, "art_v2", "1")
+        if not kv_get(c, "steam_v2"):
+            # Una vez: lo leído de madrugada se apuntaba al día nuevo y era de la víspera. El primer apunte no se mueve.
+            for uid, first in c.execute("SELECT user_id, MIN(day) FROM steam GROUP BY user_id").fetchall():
+                for r in c.execute("SELECT * FROM steam WHERE user_id=? AND day>date(?, '+1 day') ORDER BY day", (uid, first)).fetchall():
+                    c.execute("DELETE FROM steam WHERE user_id=? AND appid=? AND day=?", (uid, r["appid"], r["day"]))
+                    c.execute("INSERT OR REPLACE INTO steam VALUES (?,?,?,?,?)",
+                              (uid, str(date.fromisoformat(r["day"]) - timedelta(days=1)), r["appid"], r["name"], r["minutes"]))
+        kv_set(c, "steam_v2", "1")
 
 
 def user_id(c: sqlite3.Connection, name: str) -> int:
@@ -466,6 +474,10 @@ def loops() -> None:
             notify_tick()
         except Exception as exc:  # noqa: BLE001
             print(f"[rebobina] aviso anual: {exc!r}", flush=True)
+        try:
+            dia.notify_tick()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[rebobina] aviso «hoy hace un año»: {exc!r}", flush=True)
         time.sleep(60 - time.time() % 60)
 
 
@@ -708,8 +720,8 @@ def me(x_auth_user: str | None = Header(default=None), x_auth_admin: str | None 
         users = [r[0] for r in c.execute("SELECT DISTINCT u.name FROM users u JOIN plays p ON p.user_id=u.id ORDER BY 1")] \
             if x_auth_admin == "true" else []
         sp = sp_status(c, uid)
-    prefs = notify_call("GET", f"/internal/prefs/{user}", params={"prefix": EVENT}) or {}
-    ev = next((e for e in prefs.get("events") or [] if e["id"] == EVENT), None)
+    prefs = notify_call("GET", f"/internal/prefs/{user}") or {}
+    ev, mem = (next((e for e in prefs.get("events") or [] if e["id"] == k), None) for k in (EVENT, dia.EVENT))
     if ev and day != DEFAULT_DAY and ev.get("day") == DEFAULT_DAY:
         # Una vez: el día que se eligió aquí antes de guardarlo en el servicio de avisos pasa allí
         if notify_call("POST", f"/internal/prefs/{user}", json={"days": {EVENT: day}, "prefix": EVENT}):
@@ -720,7 +732,8 @@ def me(x_auth_user: str | None = Header(default=None), x_auth_admin: str | None 
             "jellyfin_ready": bool(JELLYFIN_URL and JELLYFIN_API_KEY), "last_sync": status["last_sync"], "users": users,
             "poll_minutes": POLL_MINUTES, "spotify": sp, "zones": zonas.zones_for(user, x_auth_admin == "true"),
             "notice": {"day": (ev or {}).get("day") or DEFAULT_DAY, "time": (ev or {}).get("time") or "20:00", "enabled": bool(ev and ev["enabled"]),
-                       "linked": bool(prefs.get("linked")), "available": ev is not None}}
+                       "linked": bool(prefs.get("linked")), "available": ev is not None},
+            "memory": {"time": (mem or {}).get("time") or "09:00", "enabled": bool(mem and mem["enabled"]), "linked": bool(prefs.get("linked")), "available": mem is not None}}
 
 
 @app.post("/api/settings")
@@ -1611,8 +1624,9 @@ def admin_user_delete(name: str, x_auth_user: str | None = Header(default=None),
         if c.execute("SELECT 1 FROM jf_users WHERE user_id=?", (r["id"],)).fetchone():
             raise HTTPException(400, "Tiene un usuario de Jellyfin enlazado: pásaselo antes a otra persona (abajo)")
         for t in ("plays", "sessions", "sp_accounts", "lb_accounts", "steam_accounts", "steam",
-                  "sleep", "steps", "rhr", "health", "workouts", "tasks", *lugares.TABLES, *pc.TABLES):
+                  "sleep", "steps", "rhr", "health", "workouts", "tasks", *lugares.TABLES, *pc.TABLES, *youtube.TABLES):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (r["id"],))
+        c.execute("DELETE FROM kv WHERE k=?", (f"watch:{r['id']}",))
         c.execute("DELETE FROM users WHERE id=?", (r["id"],))
     return admin_users(x_auth_user, x_auth_admin)
 
@@ -1649,8 +1663,10 @@ def steam_snapshot(c: sqlite3.Connection, uid: int, today: str, games: list[dict
 
 
 def poll_steam(only: int | None = None, now: datetime | None = None) -> None:
-    """Una vez al día por cuenta (aunque falle: Steam limita las peticiones). only = una cuenta ya mismo."""
-    day = (now or datetime.now(TZ)).strftime("%Y-%m-%d")
+    """Una vez al día por cuenta (aunque falle: Steam limita las peticiones). only = una cuenta ya mismo. Se lee nada más
+    pasar la medianoche, así que lo de antes de las 6:00 se apunta a la víspera, que es cuando se jugó."""
+    now = now or datetime.now(TZ)
+    day = now.strftime("%Y-%m-%d")
     start = int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=TZ).timestamp())
     with db() as c:
         accs = [dict(r) for r in c.execute("SELECT * FROM steam_accounts WHERE (? IS NULL AND last_poll < ?) OR user_id=?",
@@ -1667,21 +1683,32 @@ def poll_steam(only: int | None = None, now: datetime | None = None) -> None:
         except (httpx.HTTPError, ValueError) as exc:
             err = f"Steam no responde ({type(exc).__name__}); se vuelve a probar mañana"
         with db() as c:
-            n = 0 if err else steam_snapshot(c, a["user_id"], day, res.get("games") or [])
+            n = 0 if err else steam_snapshot(c, a["user_id"], (now - timedelta(hours=6)).strftime("%Y-%m-%d"), res.get("games") or [])
             c.execute("UPDATE steam_accounts SET last_poll=?, error=? WHERE user_id=?", (int(time.time()), err, a["user_id"]))
         print(f"[rebobina] Steam {a['user_id']}: {err or f'{n} juegos con horas nuevas'}", flush=True)
 
 
-def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
+def steam_days(c: sqlite3.Connection, uid: int) -> list[dict[str, Any]]:
+    """Minutos jugados cada día a cada juego: [{day, appid, name, minutes}]."""
     rows = c.execute("SELECT day, appid, name, minutes FROM steam WHERE user_id=? ORDER BY appid, day", (uid,)).fetchall()
-    first = min((r["day"] for r in rows), default=None)
-    months, weeks, games, prev, days = [0] * 12, [0] * 53, {}, {}, {}
+    first, prev, out = min((r["day"] for r in rows), default=None), {}, []
     for r in rows:
         # El primer apunte es el punto de partida (no se sabe cuándo se jugó); un juego que aparece después
         # (comprado o jugado por primera vez) cuenta entero ese día.
         delta = r["minutes"] - prev.get(r["appid"], 0) if r["day"] != first else 0
         prev[r["appid"]] = r["minutes"]
-        if delta <= 0 or (year != "all" and r["day"][:4] != year):
+        if delta > 0:
+            out.append({**dict(r), "minutes": delta})
+    return out
+
+
+def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
+    span = [r[0] for r in c.execute("SELECT DISTINCT day FROM steam WHERE user_id=? ORDER BY day", (uid,))]
+    first = span[0] if span else None
+    months, weeks, games, days = [0] * 12, [0] * 53, {}, {}
+    for r in steam_days(c, uid):
+        delta = r["minutes"]
+        if year != "all" and r["day"][:4] != year:
             continue
         months[int(r["day"][5:7]) - 1] += delta
         d = date.fromisoformat(r["day"])
@@ -1694,7 +1721,7 @@ def steam_summary(c: sqlite3.Connection, uid: int, year: str) -> dict[str, Any]:
     top = sorted(games.values(), key=lambda g: -g["minutes"])
     acc = c.execute("SELECT steamid, persona, connected_at, last_poll, error FROM steam_accounts WHERE user_id=?", (uid,)).fetchone()
     return {"connected": bool(acc), "persona": acc and acc["persona"], "error": acc and acc["error"],
-            "years": sorted({r["day"][:4] for r in rows}, reverse=True),
+            "years": sorted({d[:4] for d in span}, reverse=True),
             "last_poll": fmt_ts(acc and acc["last_poll"]), "since": first, "minutes": sum(months),
             "months": months if year != "all" else None, "top": top[:10], "games_count": len(top),
             "weeks": weeks if year != "all" else None, "days_played": len(days), "calendar": days,
@@ -1750,10 +1777,10 @@ def steam_disconnect(x_auth_user: str | None = Header(default=None), x_auth_admi
     return {"ok": True, "message": "Steam desconectado. Las horas ya apuntadas se quedan."}
 
 
-from . import lugares, pc, zonas  # noqa: E402  (las otras zonas; usan lo de arriba)
+from . import dia, lugares, pc, youtube, zonas  # noqa: E402  (las otras zonas; usan lo de arriba)
 
-SETTINGS.update(zonas.SETTINGS)
-for _z in (zonas, lugares, pc):
+SETTINGS.update(zonas.SETTINGS | dia.SETTINGS)
+for _z in (zonas, lugares, pc, youtube, dia):
     app.include_router(_z.router)
 app.add_middleware(auth.Identity, lookup=session_user, trusted=trusted_user)
 

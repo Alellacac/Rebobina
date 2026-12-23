@@ -23,21 +23,101 @@
   </header>
 
   <nav class="tabs" id="tabs" aria-label="Secciones">
+    <button class="tab" data-tab="dia"><span>🕰️</span>Tu día</button>
     <button class="tab on" data-tab="wrap"><span>🎧</span>Música</button>
     <button class="tab" data-tab="juegos"><span>🎮</span>Juegos</button>
     <button class="tab" data-tab="sueno"><span>❤️</span>Salud</button>
     <button class="tab" data-tab="lugares"><span>🗺️</span>Lugares</button>
-    <button class="tab" data-tab="pc"><span>⌨️</span>PC</button>
-    <button class="tab hidden" data-tab="taller" id="tallerTab"><span>🛠️</span>Taller</button>
-    <button class="tab hidden" data-tab="servidor" id="servidorTab"><span>🖥️</span>Servidor</button>
+    <button class="tab" data-tab="youtube"><span>💻</span>Digital</button>
   </nav>
   <nav class="seg subnav" id="musicNav" aria-label="Música">
     <button data-tab="wrap" class="on">🎧 Tu año</button>
     <button data-tab="recent">🕒 Historial</button>
     <button data-tab="fuentes">🔌 Fuentes</button>
   </nav>
+  <nav class="seg subnav hidden" id="digitalNav" aria-label="Digital">
+    <button data-tab="youtube">▶️ YouTube</button>
+    <button data-tab="pc">⌨️ PC</button>
+    <button class="hidden" data-tab="taller" id="tallerTab">🛠️ Taller</button>
+    <button class="hidden" data-tab="servidor" id="servidorTab">🖥️ Servidor</button>
+  </nav>
 
   <main class="wrap">
+    <!-- TU DÍA -->
+    <section id="tab-dia" class="pane zone hidden">
+      <div class="daybar">
+        <button class="btn" id="dPrev" aria-label="El día anterior">◀</button>
+        <input type="date" id="dDate" aria-label="Elige un día" min="2000-01-01">
+        <button class="btn" id="dNext" aria-label="El día siguiente">▶</button>
+        <button class="btn" id="dYear">Hoy hace un año</button>
+      </div>
+      <div class="cover cover-day">
+        <div class="cover-text">
+          <p class="kicker" id="dKicker"></p>
+          <h2 class="day-big" id="dBig"></h2>
+          <p id="dSub"></p>
+          <div class="cover-actions" id="dOthers"></div>
+        </div>
+      </div>
+      <div class="tiles" id="dTiles"></div>
+      <div class="card hidden" id="dAllCard"><h2>🧾 De ese día, sin hora</h2><ul class="tl allday" id="dAll"></ul></div>
+      <div class="card"><h2>🕰️ Hora a hora</h2><p class="notice hidden" id="dPhotoMsg"></p><ol class="tl" id="dLine"></ol></div>
+      <div class="card"><h2>🗓️ Busca otro día</h2>
+        <div class="filters"><label><span>Año</span><select id="dyear" class="yearsel"></select></label></div>
+        <div class="heatbox" id="dHeat"></div>
+        <p class="muted small">Cuanto más intenso, de más zonas hay algo. Solo sale lo que hayas conectado o subido, y solo lo ves tú.</p></div>
+      <div class="card hidden" id="memCard"><h2>🔔 Hoy hace un año</h2>
+        <p>Un aviso los días en que haya algo guardado de esa misma fecha en otro año. Dice qué escuchabas y a qué jugabas; los
+          lugares, la salud y los vídeos solo se ven aquí dentro.</p>
+        <div id="memNoBot" class="notice hidden">Primero conecta tu servicio de avisos.</div>
+        <div class="notice-form memform">
+          <label class="chk"><input type="checkbox" id="memOn"><span></span>Avisarme</label>
+          <label>Hora <select id="memTime"></select></label>
+          <button class="btn" id="memSave">Guardar</button>
+        </div></div>
+      <dialog id="photoDialog" class="photodlg" aria-label="Foto"><button class="btn" id="photoClose">Cerrar</button><img id="photoBig" alt=""></dialog>
+    </section>
+
+    <!-- YOUTUBE -->
+    <section id="tab-youtube" class="pane zone hidden">
+      <div class="filters"><label><span>Año</span><select id="yyear" class="yearsel"></select></label></div>
+      <div class="card hidden" id="ytOff"><h2>▶️ Aún no hay vídeos</h2><p>Sube abajo tu historial de YouTube y verás a qué canales vuelves más, a qué horas y qué vídeos repites.</p></div>
+      <div id="ytBody" class="hidden">
+        <div class="cover cover-yt">
+          <div class="cover-text">
+            <p class="kicker" id="yKicker"></p>
+            <p class="cover-big"><b id="yViews">0</b><span id="yUnit">vídeos</span></p>
+            <p id="ySub"></p>
+            <div class="cover-actions"><button class="btn play" data-story="youtube">▶ Ver tus historias</button></div>
+          </div>
+        </div>
+        <div class="tiles" id="yTiles"></div>
+        <div class="card"><h2>📺 Los canales a los que más vuelves</h2><div class="meters" id="yChannels"></div></div>
+        <div class="card"><h2>🗓️ Día a día en YouTube</h2><div class="heatbox" id="yHeat"></div></div>
+        <div class="grid2">
+          <div class="card"><h2>⏰ A qué hora</h2><div class="bars hours" id="yHours"></div></div>
+          <div class="card"><h2>📆 Qué día de la semana</h2><div class="bars" id="yWeek"></div></div>
+        </div>
+        <div class="card" id="yMonthsCard"><h2>📅 Vídeos por mes</h2><div class="bars" id="yMonths"></div></div>
+        <div class="card" id="yRepCard"><h2>🔁 Los que repites</h2><ul class="spots" id="yRepeats"></ul></div>
+        <p class="muted small">YouTube apunta qué abriste, no cuánto rato lo viste: por eso aquí no hay horas.</p>
+      </div>
+      <div class="card">
+        <h2>⬆️ Subir tu historial de YouTube</h2>
+        <p>Solo lo ves tú, ni siquiera los admins. No se cuentan los anuncios ni YouTube Music. Para ponerlo al día, vuelve a exportarlo: lo repetido no se duplica.</p>
+        <details><summary><b>▸ Cómo sacar el archivo</b></summary>
+          <ol class="steps small"><li>Entra en <a href="https://takeout.google.com/" target="_blank" rel="noopener">takeout.google.com</a>, pulsa <b>Desmarcar todo</b> y marca solo <b>YouTube y YouTube Music</b>.</li>
+            <li>En <b>Todos los datos de YouTube incluidos</b>, deja solo <b>historial</b>.</li>
+            <li><b>Importante:</b> en <b>Varios formatos</b>, cambia Historial de HTML a <b>JSON</b>.</li>
+            <li>Pide la exportación. Google te manda un correo con el enlace: sube el ZIP tal cual.</li></ol></details>
+        <label class="drop" id="ytDrop" tabindex="0">
+          <span class="drop-icon">▶️</span><b id="ytDropText">Toca para elegir el archivo</b><span class="muted small">ZIP o watch-history.json</span>
+          <input type="file" id="ytFile" accept=".json,.zip" hidden multiple>
+        </label>
+        <div class="actions left"><button class="btn small danger hidden" id="ytDel">Borrar mi historial de YouTube</button></div>
+      </div>
+    </section>
+
     <!-- TU AÑO -->
     <section id="tab-wrap" class="pane">
       <div class="filters">
@@ -269,6 +349,7 @@
       </div>
       <div class="card" id="sleepUp" data-part="subir">
         <h2>❤️ Sube tus datos del reloj</h2>
+        <p class="notice hidden" id="sleepAuto"></p>
         <p>Rebobina no se conecta a la nube de Xiaomi: subes la copia de tus datos y se lee aquí (sueño, pasos, pulso,
           oxígeno, estrés, peso, VO2 máx y entrenos). Súbela cuando quieras, por ejemplo una vez al mes: lo repetido no se
           duplica y una copia nueva corrige los días que ya tenías.</p>
@@ -582,6 +663,12 @@
           <label>De quién son los encargos (usuario de Rebobina)<input id="cfg_REBOBINA_TASKS_USER" autocomplete="off"></label>
           <label>Dirección del estado del servidor<input id="cfg_REBOBINA_SERVER_URL" inputmode="url" autocomplete="off" placeholder="http://monitor:8000/snapshot"></label>
           <label>Clave del servidor<input id="cfg_REBOBINA_SERVER_TOKEN" type="password" autocomplete="off"></label>
+          <h3>Fotos de Immich en «Tu día» (opcional)</h3>
+          <p class="small muted">De una sola persona: solo ella ve las fotos. En Immich, Ajustes de la cuenta › Claves API, crea una
+            solo con los permisos <code>asset.read</code> y <code>asset.view</code>.</p>
+          <label>Dirección de Immich<input id="cfg_REBOBINA_IMMICH_URL" inputmode="url" autocomplete="off" placeholder="http://immich-server:2283"></label>
+          <label>Clave API de Immich<input id="cfg_REBOBINA_IMMICH_KEY" type="password" autocomplete="off"></label>
+          <label>De quién son las fotos (usuario de Rebobina)<input id="cfg_REBOBINA_IMMICH_USER" autocomplete="off"></label>
           <div class="actions left"><button class="btn primary">Guardar ajustes</button></div>
           <p class="small muted">Las claves se guardan en tu Rebobina y no vuelven a enseñarse: un campo vacío deja la que había.</p>
         </form>

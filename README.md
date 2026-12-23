@@ -10,6 +10,9 @@ Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
 - **Juegos**: tus horas de Steam por semana y mes, tus juegos y tus récords.
 - **Salud**: lo que exporta tu reloj (la copia de Mi Fitness tal cual, Health Connect o un CSV): sueño (horas, a qué
   hora te acuestas, fases, rachas), pasos y pulso en reposo.
+- **Tu día**: tocas una fecha y sale ese día entero, hora a hora: sueño, música, juegos, lugares, PC, vídeos y, si
+  quieres, tus fotos de [Immich](https://immich.app). Con un aviso opcional de «hoy hace un año». Solo lo ves tú.
+- **YouTube**: a qué canales vuelves más, a qué horas, rachas y vídeos que repites, del historial que exporta Google.
 - **Lugares**: tu cronología de Google Maps: ciudades, kilómetros, cómo te mueves y tu año en un mapa. Solo la ves tú,
   ni siquiera el admin, y el mapa se dibuja en casa.
 - **PC**: horas por programa, de lo que exporta [ActivityWatch](https://activitywatch.net/). Sin títulos de ventanas.
@@ -61,7 +64,9 @@ persona conecta lo suyo (ListenBrainz, Spotify, Steam o su archivo de Spotify) e
 | Jellyfin | La dirección y una clave API (Admin › Ajustes) | Lo que escuchas en Jellyfin, también lo subido sin conexión |
 | Steam | Tu SteamID y tu clave de la Web API (Fuentes) | Horas por mes y juegos del año, desde el día que lo conectas |
 | Otras apps | Un JSON con fecha, canción y artista | Lo que sea |
-| Sueño | Subir el archivo de tu reloj en la pestaña Sueño | Noches, horario, fases y rachas |
+| Salud | Subir el archivo de tu reloj en la pestaña Salud, o mandarlo solo desde otro programa tuyo (`docs/fuentes.md`) | Sueño, pasos y pulso |
+| YouTube | Google Takeout con el historial en **JSON**, en la pestaña Digital › YouTube | Canales, horas, rachas y repetidos |
+| Immich | Dirección, clave con `asset.read` y `asset.view` y de quién son las fotos (Admin › Ajustes) | Las fotos en «Tu día» de esa persona |
 | Google Maps | Exportar la cronología en el móvil y subir el JSON en la pestaña Lugares | Ciudades, trayectos y mapa |
 | ActivityWatch | Exportar todo a JSON y subirlo en la pestaña PC | Horas por programa |
 | Encargos | Una dirección que devuelva tus encargos en JSON (Admin › Ajustes) | La pestaña Taller |

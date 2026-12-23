@@ -110,7 +110,7 @@ function heat(id, cal, { fmt = (v) => nf(v), color = "var(--lime)", what = "día
     for (const d = new Date(d0); d.getMonth() === d0.getMonth(); d.setDate(d.getDate() + 1)) {
       const k = iso(d), v = cal[k] || 0, fut = d > today;
       if (!fut) { streak = v > 0 ? streak + 1 : 0; best = Math.max(best, streak); if (v > 0 && (!top || v > top[1])) top = [k, v]; }
-      cells.push(`<i class="${fut ? "f" : "l" + lvl(v)}" data-t="${esc(day(k, LONG))}: ${v ? esc(fmt(v)) : "nada"}" title="${esc(day(k, LONG))}: ${v ? esc(fmt(v)) : "nada"}"></i>`);
+      cells.push(`<i class="${fut ? "f" : "l" + lvl(v)}" data-d="${k}" data-t="${esc(day(k, LONG))}: ${v ? esc(fmt(v)) : "nada"}" title="${esc(day(k, LONG))}: ${v ? esc(fmt(v)) : "nada"}"></i>`);
     }
     html += `<div class="hm"><b>${MES3[d0.getMonth()]}${!all || d0.getMonth() ? "" : ` ${String(d0.getFullYear()).slice(2)}`}</b><div class="hg">${cells.join("")}</div></div>`;
   }
@@ -122,20 +122,26 @@ function heat(id, cal, { fmt = (v) => nf(v), color = "var(--lime)", what = "día
 }
 document.addEventListener("click", (e) => { const c = e.target.closest(".heat i[data-t]"); if (!c) return;
   const box = c.closest(".heatbox"); box.querySelector(".heat-info").textContent = c.dataset.t;
-  box.querySelectorAll(".heat i.sel").forEach((x) => x.classList.remove("sel")); c.classList.add("sel"); });
+  box.querySelectorAll(".heat i.sel").forEach((x) => x.classList.remove("sel")); c.classList.add("sel");
+  if (box.id === "dHeat") return openDay(c.dataset.d);
+  if (!sel.user) box.querySelector(".heat-info").insertAdjacentHTML("beforeend", ` <button class="btn small" data-day="${c.dataset.d}">Ver ese día</button>`); });
 
 // ---- Secciones ----
 function show(tab) {
   const zone = { recent: "wrap", fuentes: "wrap" }[tab] || tab;   // Historial y Fuentes van dentro de Música
-  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === zone));
+  const digital = ["youtube", "pc", "taller", "servidor"].includes(zone);         // van juntas en «Digital»
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === (digital ? "youtube" : zone)));
+  $("digitalNav").classList.toggle("hidden", !digital);
+  document.querySelectorAll("#digitalNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("#musicNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   $("musicNav").classList.toggle("hidden", zone !== "wrap");
   $("adminTab").classList.toggle("on", tab === "admin");
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
   document.body.dataset.zone = zone;
-  ({ wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
+  if (tab !== "dia" && location.hash.startsWith("#dia")) history.replaceState(null, "", location.pathname + location.search);
+  ({ dia: () => loadDay(), youtube: loadYt, wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
-document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #adminTab"); if (b) show(b.dataset.tab); });
+document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #digitalNav button, #adminTab"); if (b) show(b.dataset.tab); });
 
 // ---- Tu año ----
 const loadWrap = run(async () => {
@@ -570,6 +576,7 @@ const MES1 = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], DIAS 
 
 const loadSleep = run(async () => {
   const s = await api(`/sleep?year=${sel.year}${userQ()}`); zdata.sleep = s; if (fillYears($("syear"), s.years, loadSleep)) return;
+  $("sleepAuto").classList.toggle("hidden", !s.auto); $("sleepAuto").textContent = s.auto ? `Tu sueño, tu pulso y tus pasos llegan solos desde el móvil. Último envío: ${when(s.auto)}.` : "";
   const ok = s.nights > 0, p = s.steps; $("sleepDel").classList.toggle("hidden", !s.years.length);
   const has = { sueno: ok, pasos: !!p?.days, corazon: !!(s.heart || s.spo2 || s.stress), entrenos: !!s.workouts, cuerpo: !!(s.weight || s.vo2), subir: true };
   healthPart(has);
@@ -789,6 +796,99 @@ $("cyear").addEventListener("change", (e) => { sel.year = e.target.value; loadPc
 dropZone("pc", "/pc/import", () => loadPc());
 delBtn("pcDel", "/pc", "¿Borrar tus horas de PC? Las puedes volver a subir cuando quieras.", () => loadPc());
 
+// ---- YouTube (qué abriste, no cuánto viste) ----
+const vids = (v) => pl(v, "vídeo", "vídeos");
+const ytLink = (id) => `href="https://www.youtube.com/watch?v=${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer"`;
+const loadYt = run(async () => {
+  const y = await api(`/youtube?year=${sel.year}`); zdata.youtube = y; if (fillYears($("yyear"), y.years, loadYt)) return;
+  $("ytOff").classList.toggle("hidden", y.days > 0); $("ytBody").classList.toggle("hidden", !y.days);
+  $("ytDel").classList.toggle("hidden", !y.years.length);
+  if (!y.days) return;
+  const top = y.channels[0];
+  $("yKicker").textContent = sel.year === "all" ? "Todo lo que has abierto en YouTube" : `Tu ${sel.year} en YouTube`;
+  $("yViews").textContent = nf(y.views); $("yUnit").textContent = y.views === 1 ? "vídeo" : "vídeos";
+  $("ySub").textContent = `${top ? `Con ${top.name} a la cabeza. ` : ""}Del ${day(y.since, LONG)} al ${day(y.until, LONG)}.`;
+  tiles("yTiles", [[nf(y.channels_count), "canales distintos"], [nf(y.per_day), "vídeos cada día que entras"], [pl(y.best_streak, "día", "días"), "tu racha más larga"],
+    [vids(y.best.n), `tu día con más, el ${day(y.best.day, LONG)}`], [`${y.night_pct} %`, "de madrugada, entre las 0 y las 6"]]);
+  $("yChannels").innerHTML = meters(y.channels.map((c) => ({ name: c.name, v: c.days, c })), (v) => pl(v, "día", "días"), (x) => vids(x.c.n));
+  heat("yHeat", y.calendar, { fmt: vids, color: "#ff8080", what: "días con vídeos", bestLabel: "el que más" });
+  $("yHours").innerHTML = bars(y.hours, y.hours.map((_, i) => (i % 6 ? "" : String(i))), undefined, vids);
+  $("yWeek").innerHTML = bars(y.weekdays, DIAS, undefined, vids);
+  $("yMonthsCard").classList.toggle("hidden", !y.months);
+  if (y.months) $("yMonths").innerHTML = bars(y.months, MES1, undefined, vids);
+  $("yRepCard").classList.toggle("hidden", !y.repeats.length);
+  $("yRepeats").innerHTML = y.repeats.map((v) => `<li><div><b>${esc(v.title)}</b><span class="sub">${esc(v.channel)}</span></div><span class="n">${pl(v.n, "vez", "veces")}</span>
+    <a class="btn small" ${ytLink(v.vid)}>Ver</a></li>`).join("");
+});
+$("yyear").addEventListener("change", (e) => { sel.year = e.target.value; loadYt(); });
+dropZone("yt", "/youtube/import", () => loadYt());
+delBtn("ytDel", "/youtube", "¿Borrar tu historial de YouTube de aquí? El de Google no se toca y lo puedes volver a subir.", () => loadYt());
+
+// ---- Tu día entero ----
+let dayAt = iso(new Date()), dayCal = "", dayView = null;
+const KIND = { sueno: "🌙", musica: "🎧", juegos: "🎮", lugares: "📍", entreno: "🏃", pc: "⌨️", youtube: "▶️", taller: "🛠️", fotos: "📷" };
+const shift = (d, fn) => { const x = new Date(d + "T12:00"); fn(x); return iso(x); };
+function openDay(d) { dayAt = d; show("dia"); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+function dayRow(i) {
+  const open = i.list?.length || i.photos;
+  const list = (i.list || []).map((x) => `<li><time>${x.t}</time><span><b>${x.yt ? `<a ${ytLink(x.yt)}>${esc(x.b)}</a>` : esc(x.b)}</b>${x.s ? `<span class="sub">${esc(x.s)}</span>` : ""}</span></li>`).join("");
+  const pics = (i.photos || []).map((p, n) => `<button class="ph${n > 11 ? " hidden" : ""}" data-photo="${esc(p.id)}" aria-label="${p.video ? "Vídeo" : "Foto"} de las ${p.t}"><img loading="lazy" alt="" src="api/photo/${esc(p.id)}">${p.video ? "<i>▶</i>" : ""}</button>`).join("");
+  const arts = i.kind === "juegos" ? img(i.art[0], i.art[1], "pimg") : i.art ? `<span class="arts">${i.art.map(([k, id]) => img(k, id)).join("")}</span>` : "";
+  return `<li data-kind="${i.kind}"><span class="ico" aria-hidden="true">${KIND[i.kind]}</span><div>
+    ${i.t ? `<time>${i.t}${i.t2 && i.t2 !== i.t ? ` a ${i.t2}` : ""}</time>` : ""}<b>${esc(i.title)}</b>${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ""}${arts}
+    ${pics ? `<div class="phs">${pics}</div>${i.photos.length > 12 ? `<button class="btn small" data-allph>Ver las ${i.photos.length}</button>` : ""}` : ""}
+    ${list && open ? `<details><summary>▸ Ver ${i.list.length === 1 ? "cuál" : `los detalles (${nf(i.list.length)})`}</summary><ul class="tl2">${list}</ul></details>` : ""}</div></li>`;
+}
+const drawLine = (items) => { $("dLine").innerHTML = items.map(dayRow).join("") || "<li class='none muted'>No hay nada con hora ese día.</li>"; };
+const loadDay = run(async () => {
+  const at = dayAt, today = iso(new Date()), d = await api(`/day?date=${at}`);
+  if (at !== dayAt) return;                                        // ya se ha elegido otro día
+  dayView = d; history.replaceState(null, "", `#dia=${at}`);
+  $("dDate").value = at; $("dDate").max = today; $("dNext").disabled = at >= today;
+  const y = +today.slice(0, 4) - +at.slice(0, 4), same = at.slice(5) === today.slice(5);
+  $("dKicker").textContent = at === today ? "Hoy" : same && y > 0 ? `Hoy hace ${pl(y, "año", "años")}` : at === shift(today, (x) => x.setDate(x.getDate() - 1)) ? "Ayer" : "Ese día";
+  $("dBig").textContent = day(at, { weekday: "long", ...LONG });
+  const empty = !d.items.length && !d.allday.length && !d.tiles.length;
+  $("dSub").textContent = empty ? "De este día no hay nada guardado. Lo de hoy va llegando a lo largo del día; de los días antiguos sale lo que hayas subido." : "";
+  $("dOthers").innerHTML = d.others.length ? `<span>Este mismo día en</span>${d.others.map((o) => `<button class="btn light" data-day="${o}">${o.slice(0, 4)}</button>`).join("")}` : "";
+  tiles("dTiles", d.tiles);
+  $("dAllCard").classList.toggle("hidden", !d.allday.length); $("dAll").innerHTML = d.allday.map(dayRow).join("");
+  drawLine(d.items);
+  loadDayCal(dayCal || at.slice(0, 4));
+  $("dPhotoMsg").classList.add("hidden");
+  if (!d.photos) return;
+  const say = (t) => { $("dPhotoMsg").textContent = t; $("dPhotoMsg").classList.toggle("hidden", !t); };
+  say("Buscando tus fotos de ese día…");
+  try {
+    const p = await api(`/day/photos?date=${at}`); if (dayView !== d) return;
+    drawLine([...d.items, ...p.items].sort((a, b) => a.at - b.at));
+    if (empty && p.items.length) $("dSub").textContent = "";
+    say(p.more ? "Hay más fotos: aquí salen las 250 primeras del día." : "");
+  } catch (e) { if (dayView === d) say(e.message); }
+});
+const loadDayCal = run(async (y) => {
+  const c = await api(`/day/calendar?year=${y}`), all = [...new Set([String(new Date().getFullYear()), y, ...c.years])].sort().reverse();
+  dayCal = y; $("dyear").innerHTML = all.map((v) => `<option>${v}</option>`).join(""); $("dyear").value = y;
+  heat("dHeat", c.calendar, { fmt: (v) => pl(v, "zona", "zonas"), color: "#ff9ecb", what: "días con algo", year: y, bestLabel: "el más completo" });
+  $("dHeat").querySelector(`[data-d="${dayAt}"]`)?.classList.add("sel");
+});
+$("dyear").addEventListener("change", (e) => loadDayCal(e.target.value));
+$("dDate").addEventListener("change", (e) => { if (e.target.value) { dayAt = e.target.value; dayCal = ""; loadDay(); } });
+$("dPrev").addEventListener("click", () => { dayAt = shift(dayAt, (x) => x.setDate(x.getDate() - 1)); loadDay(); });
+$("dNext").addEventListener("click", () => { dayAt = shift(dayAt, (x) => x.setDate(x.getDate() + 1)); loadDay(); });
+$("dYear").addEventListener("click", () => { dayAt = shift(iso(new Date()), (x) => { const m = x.getMonth(); x.setFullYear(x.getFullYear() - 1); if (x.getMonth() !== m) x.setDate(0); }); dayCal = ""; loadDay(); });
+document.addEventListener("click", (e) => {
+  const d = e.target.closest("[data-day]"); if (d) return openDay(d.dataset.day);
+  const a = e.target.closest("[data-allph]"); if (a) { a.previousElementSibling.querySelectorAll(".hidden").forEach((x) => x.classList.remove("hidden")); return a.remove(); }
+  const p = e.target.closest("[data-photo]"); if (!p) return;
+  $("photoBig").src = `api/photo/${p.dataset.photo}?big=1`; $("photoBig").alt = p.getAttribute("aria-label"); $("photoDialog").showModal();
+});
+$("photoClose").addEventListener("click", () => $("photoDialog").close());
+$("photoDialog").addEventListener("click", (e) => { if (e.target === $("photoDialog")) $("photoDialog").close(); });
+addEventListener("hashchange", () => { const m = location.hash.match(/^#dia=(\d{4}-\d\d-\d\d)$/); if (m && m[1] !== dayView?.day) openDay(m[1]); });
+$("memTime").innerHTML = $("nTime").innerHTML;
+$("memSave").addEventListener("click", run(async () => toast((await api("/day/notice", { method: "POST", json: { enabled: $("memOn").checked, time: $("memTime").value } })).message)));
+
 const STATE = { hecho: "Hechos", fallido: "Fallidos", cancelado: "Cancelados", pendiente: "Pendientes", en_marcha: "En marcha" };
 const loadTasks = run(async () => {
   const t = await api(`/tasks?year=${sel.year}`); zdata.tasks = t; if (fillYears($("tyear"), t.years, loadTasks)) return;
@@ -845,7 +945,7 @@ $("srvDays").addEventListener("click", (e) => { const b = e.target.closest("butt
 
 document.addEventListener("click", run(async (e) => {
   const b = e.target.closest("[data-story]"); if (!b) return;
-  const k = b.dataset.story, who = ["places", "pc"].includes(k) ? me.user : sel.user || me.user;
+  const k = b.dataset.story, who = ["places", "pc", "youtube"].includes(k) ? me.user : sel.user || me.user;
   if (k === "games") zdata.games = await api(`/steam?year=${sel.year}${userQ()}`);
   window.Stories.openZone(k, zdata[k], k === "server" ? srvDays : sel.year, who);
 }));
@@ -867,9 +967,13 @@ async function refreshMe() {
     me.users.filter((u) => u !== me.user).map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
   $("userSel").value = sel.user;
   renderNotice(me.notice);
+  const m = me.memory; $("memCard").classList.toggle("hidden", !m.available); $("memNoBot").classList.toggle("hidden", m.linked);
+  $("memOn").checked = m.enabled; $("memTime").value = m.time;
 }
 run(async () => {
   await refreshMe();
+  const want = location.hash.match(/^#dia(?:=(\d{4}-\d\d-\d\d))?$/);       // el enlace del aviso «hoy hace un año»
+  if (want) { dayAt = want[1] || dayAt; return show("dia"); }
   const back = new URLSearchParams(location.search).get("spotify");
   if (back || location.hash === "#fuentes") {
     history.replaceState(null, "", location.pathname);
