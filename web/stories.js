@@ -202,6 +202,19 @@ const ZB = {
       ["Lo que más", a1?.name || "—"], ["Tu hora", `${hi}:00`, 1], ["Tu día más largo", hm(c.best.min), 1], ["Días", nf(c.days), 1]] }, { t: "heat", c: calInfo(c.calendar, year), mini: true }]);
     return S;
   },
+  youtube(y, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, c1 = y.channels[0], r1 = y.repeats[0], hi = y.hours.indexOf(Math.max(...y.hours));
+    add("intro", P.orange, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: year === "all" ? "YouTube" : yl }, { t: "line", text: "Esto es lo que has abierto en YouTube." }]);
+    add("total", P.lime, "eq", [{ t: "kicker", text: "Has abierto" }, { t: "big", text: y.views, count: true }, { t: "hero", text: y.views === 1 ? "vídeo" : "vídeos" }, { t: "line", text: `De ${pl(y.channels_count, "canal distinto", "canales distintos")}.` }]);
+    if (c1) add("canal", P.navy, "number1", [{ t: "kicker", text: "Al que más vuelves" }, { t: "hero", text: c1.name }, { t: "line", text: `${pl(c1.days, "día", "días")} y ${pl(c1.n, "vídeo", "vídeos")}.` }]);
+    if (y.channels.length > 2) add("canales", P.pink, null, [{ t: "kicker", text: "Tus canales" }, { t: "list", items: y.channels.slice(0, 5).map((c) => ({ name: c.name, sub: pl(c.days, "día", "días") })) }]);
+    if (r1) add("repetido", P.sand, "vinyl", [{ t: "kicker", text: `Lo has puesto ${r1.n} veces` }, { t: "hero", text: r1.title }, { t: "line", text: r1.channel }]);
+    add("hora", P.blue, null, [{ t: "kicker", text: "Tu hora de YouTube" }, { t: "hero", text: `Las ${hi}:00` }, { t: "bars", values: y.hours, labels: y.hours.map((_, i) => (i % 6 ? "" : String(i))), hi }]);
+    const yh = heatSlide(y.calendar, year, P.mint, "con algún vídeo."); if (yh) S.push(yh);
+    add("resumen", P.ink, null, [{ t: "kicker", text: `YouTube · ${yl}` }, { t: "big", text: nf(y.views) }, { t: "cells", items: [["Canales", nf(y.channels_count), 1], ["Días", nf(y.days), 1],
+      ["Tu canal", c1?.name || "—"], ["Tu hora", `${hi}:00`, 1], ["Mejor racha", pl(y.best_streak, "día", "días"), 1], ["Tu día con más", nf(y.best.n), 1]] }, { t: "heat", c: calInfo(y.calendar, year), mini: true }]);
+    return S;
+  },
   tasks(t, year, who) {
     const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), yl = year === "all" ? "Desde siempre" : year, k1 = t.kinds[0];
     add("intro", P.orange, "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: yl === "Desde siempre" ? "Taller" : yl }, { t: "line", text: "Esto es lo que le has pedido a tu taller." }]);
@@ -549,7 +562,7 @@ if (typeof document !== "undefined" && $("stories")) {
     if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); go(V.i + 1); } if (e.key === "ArrowLeft") go(V.i - 1); if (e.key === "Escape") close();
   });
 }
-const ZONE = { games: "Juegos", sleep: "Salud", places: "Lugares", pc: "PC", tasks: "Taller", server: "Servidor" };
+const ZONE = { games: "Juegos", sleep: "Salud", places: "Lugares", pc: "PC", youtube: "YouTube", tasks: "Taller", server: "Servidor" };
 const openZone = (kind, d, year, who) => d && open(null, year, who, ZB[kind](d, year, who), ZONE[kind]);
 window.Stories = { open, openZone, zones: ZB, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
 })();

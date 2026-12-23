@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import hmac
 import io
 import json
 import os
@@ -23,12 +24,12 @@ import tempfile
 import time
 import zipfile
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import unquote
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Header, HTTPException, Request
 
 import importlib
 
@@ -507,12 +508,13 @@ def merge_sleep(c: sqlite3.Connection, uid: int, found: list[dict]) -> tuple[int
     trae fases (si las dos las traen, la nueva)."""
     added = repeated = 0
     for s in sorted(found, key=lambda s: s["start"]):
-        old = c.execute("SELECT start, end, deep FROM sleep WHERE user_id=? AND start < ? AND end > ?", (uid, s["end"], s["start"])).fetchall()
+        old = c.execute("SELECT start, end, deep, score FROM sleep WHERE user_id=? AND start < ? AND end > ?", (uid, s["end"], s["start"])).fetchall()
         same = [o for o in old if min(o["end"], s["end"]) - max(o["start"], s["start"]) > 0.5 * min(o["end"] - o["start"], s["end"] - s["start"])]
         if same:
             if s["deep"] is None and any(o["deep"] is not None for o in same):
                 repeated += 1
                 continue
+            s["score"] = s["score"] or next((o["score"] for o in same if o["score"]), None)     # Health Connect no trae la nota
             for o in same:
                 c.execute("DELETE FROM sleep WHERE user_id=? AND start=?", (uid, o["start"]))
             repeated += 1
@@ -566,6 +568,44 @@ async def sleep_import(request: Request, x_auth_user: str | None = Header(defaul
             "workouts": new_w, "message": msg}
 
 
+@router.post("/internal/watch")
+def watch_push(body: dict[str, Any] = Body(...), authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Sueño, pulso y pasos que manda otro servicio propio (p. ej. una app del móvil que lee Health Connect), con el token
+    interno. Mandar lo mismo otra vez no duplica nada. El formato está en docs/fuentes.md."""
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    if not M.INTERNAL_TOKEN or not hmac.compare_digest(token.encode(), M.INTERNAL_TOKEN.encode()):
+        raise HTTPException(403, "Token interno inválido")
+    name, nights, days = str(body.get("user") or "").strip().lower(), body.get("nights") or [], body.get("days") or {}
+    if not M.NAME_RE.fullmatch(name):
+        raise HTTPException(400, "Falta de quién es")
+    if not isinstance(nights, list) or not isinstance(days, dict) or len(nights) > 300 or len(days) > 60:
+        raise HTTPException(400, "Demasiadas noches o días")
+    found = [s for n in nights if isinstance(n, dict) and
+             (s := session(epoch(n.get("start")), epoch(n.get("end")), {k: num(n.get(k)) for k in STAGE_KEYS}, n.get("score"), "healthconnect"))]
+    limits = {"hr_avg": (20, 250), "hr_min": (20, 250), "hr_max": (20, 250), "rhr": (25, 150), "steps": (1, 150_000)}
+    clean: list[tuple[str, dict[str, int]]] = []
+    for d, m in days.items():
+        try:
+            day = date.fromisoformat(d).isoformat()
+        except ValueError:
+            raise HTTPException(400, f"Día no válido: {d[:20]}") from None
+        if isinstance(m, dict):
+            clean.append((day, {k: round(v) for k, (a, b) in limits.items() if (v := num(m.get(k))) is not None and a <= v <= b}))
+    with M.db() as c:
+        uid = M.user_id(c, name)
+        added, _ = merge_sleep(c, uid, found)
+        for day, m in clean:
+            if "rhr" in m:
+                c.execute("INSERT OR REPLACE INTO rhr VALUES (?,?,?)", (uid, day, m["rhr"]))
+            if "steps" in m:       # nunca baja: si el móvil pierde un permiso, el día no vuelve a cero
+                c.execute("INSERT INTO steps VALUES (?,?,?,0) ON CONFLICT(user_id, day) DO UPDATE SET steps=MAX(steps, excluded.steps)", (uid, day, m["steps"]))
+            for k, how in (("hr_avg", "excluded.value"), ("hr_min", "MIN(value, excluded.value)"), ("hr_max", "MAX(value, excluded.value)")):
+                if k in m:
+                    c.execute(f"INSERT INTO health VALUES (?,?,?,?) ON CONFLICT(user_id, day, metric) DO UPDATE SET value={how}", (uid, day, k, m[k]))
+        M.kv_set(c, f"watch:{uid}", str(int(time.time())))
+    return {"nights": len(found), "added": added, "hr_days": sum("hr_avg" in m for _, m in clean)}
+
+
 @router.delete("/api/sleep")
 def sleep_delete(x_auth_user: str | None = Header(default=None), x_auth_admin: str | None = Header(default=None)) -> dict[str, Any]:
     name = M.who(x_auth_user, x_auth_admin)
@@ -575,7 +615,9 @@ def sleep_delete(x_auth_user: str | None = Header(default=None), x_auth_admin: s
         d = c.execute("DELETE FROM steps WHERE user_id=?", (uid,)).rowcount
         for t in ("rhr", "health", "workouts"):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
-    return {"ok": True, "message": f"Borradas {n} noches y los pasos de {d} días."}
+        auto = M.kv_get(c, f"watch:{uid}")
+    return {"ok": True, "message": f"Borradas {n} noches y los pasos de {d} días."
+            + (" Tu móvil volverá a mandar los últimos 30 días: quítale el permiso si no quieres." if auto else "")}
 
 
 def clock_min(ts: int, pivot: int = 12) -> float:
@@ -786,6 +828,7 @@ def sleep_status(year: str = "all", user: str | None = None, x_auth_user: str | 
                                           "UNION SELECT day FROM rhr WHERE user_id=?", (uid, uid, uid))}
         sy |= {str(local(r[0]).year) for r in c.execute("SELECT start FROM workouts WHERE user_id=?", (uid,))}
         out["years"] = sorted(set(out["years"]) | sy, reverse=True)
+        out["auto"] = M.fmt_ts(int(M.kv_get(c, f"watch:{uid}") or 0) or None)
         return out
 
 

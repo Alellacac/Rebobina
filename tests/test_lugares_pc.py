@@ -129,6 +129,6 @@ def test_borrar_una_cuenta_borra_tambien_lo_de_todas_las_zonas(wr):  # noqa: F81
     with m.db() as c:
         tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")
                   if any(k[1] == "user_id" for k in c.execute(f"PRAGMA table_info({r[0]})"))]
-    listed = {"jf_users", *m.lugares.TABLES, *m.pc.TABLES}      # con un Jellyfin enlazado no deja borrar
+    listed = {"jf_users", *m.lugares.TABLES, *m.pc.TABLES, *m.youtube.TABLES}      # con un Jellyfin enlazado no deja borrar
     assert "geo_visits" in tables
     assert [t for t in tables if t not in listed and f'"{t}"' not in code] == []

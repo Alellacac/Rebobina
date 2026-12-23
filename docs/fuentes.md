@@ -278,3 +278,27 @@ Cada 5 minutos se lee la dirección (mismo token). Se usa esto de la respuesta (
 Los procesos con el mismo nombre se suman (los 30 `php-fpm` cuentan como uno). Se guarda un año: el último mes con
 todas las lecturas y lo anterior con una por hora. Medias y picos salen de esas lecturas, así que un pico de menos de
 5 minutos puede no verse.
+
+## Tu día, YouTube y datos que llegan solos (23-12-2026)
+
+**YouTube** (Google Takeout, `watch-history.json`; solo lo ve su dueño):
+- Cada entrada trae `title`, `titleUrl`, `time` y, si el vídeo sigue existiendo, el canal en `subtitles`. **No dice cuánto
+  rato se vio**, así que no se calculan horas. Se descartan los anuncios (llevan `details`) y YouTube Music.
+- Google escribe «Has visto» delante de cada título en el idioma de la cuenta: se quita lo que repite casi todo el archivo.
+- ✅ 100 000 vistas inventadas entran sin duplicarse. ⚠️ Sin comprobar con una exportación real.
+
+**Fotos de Immich en «Tu día»**: `POST /api/search/metadata` por fechas y `GET /api/assets/{id}/thumbnail`. 📖 Según el
+cliente oficial `@immich/sdk` 4.0.1. Solo la cronología: ni lo archivado ni la carpeta con candado. Las ve solo
+`REBOBINA_IMMICH_USER`; la clave no sale del servidor y aquí no se guarda ninguna foto.
+
+**Sueño, pulso y pasos desde otro programa tuyo**: `POST /internal/watch` con `Authorization: Bearer
+${SERVICES_INTERNAL_TOKEN}`. Sin esa variable, la puerta está cerrada. No la publiques en Internet: es para tu red interna.
+
+```json
+{"user": "lola",
+ "nights": [{"start": 1767222600, "end": 1767251400, "deep": 90, "light": 250, "rem": 100, "awake": 40}],
+ "days": {"2026-01-01": {"hr_avg": 68, "hr_min": 47, "hr_max": 138, "rhr": 55, "steps": 8123}}}
+```
+
+`start` y `end` en segundos Unix; las fases, en minutos y opcionales. Mandar lo mismo otra vez no duplica, y los pasos de
+un día nunca bajan. Hasta 300 noches y 60 días por envío.
