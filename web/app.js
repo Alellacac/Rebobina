@@ -138,7 +138,7 @@ function show(tab) {
   $("adminTab").classList.toggle("on", tab === "admin");
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
   document.body.dataset.zone = zone;
-  if (tab !== "dia" && location.hash.startsWith("#dia")) history.replaceState(null, "", location.pathname + location.search);
+  if (location.hash && location.hash.slice(1) !== tab && !(tab === "dia" && location.hash.startsWith("#dia"))) history.replaceState(null, "", location.pathname + location.search);
   ({ dia: () => loadDay(), youtube: loadYt, wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #digitalNav button, #adminTab"); if (b) show(b.dataset.tab); });
@@ -576,7 +576,10 @@ const MES1 = ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], DIAS 
 
 const loadSleep = run(async () => {
   const s = await api(`/sleep?year=${sel.year}${userQ()}`); zdata.sleep = s; if (fillYears($("syear"), s.years, loadSleep)) return;
-  $("sleepAuto").classList.toggle("hidden", !s.auto); $("sleepAuto").textContent = s.auto ? `Tu sueño, tu pulso y tus pasos llegan solos desde el móvil. Último envío: ${when(s.auto)}.` : "";
+  const own = me.auth !== "local";      // con otro servicio propio delante, el móvil puede mandarlo solo (/internal/watch)
+  $("sleepAuto").classList.toggle("hidden", !s.auto && !own);
+  $("sleepAuto").textContent = s.auto ? `Tu sueño, tu pulso y tus pasos llegan solos desde el móvil. Último envío: ${when(s.auto)}.`
+    : own ? "También pueden llegar solos desde el móvil, y aún no ha llegado nada. En la app Camino a Mordor, pulsa «Dar permiso» y luego «Enviar ahora»." : "";
   const ok = s.nights > 0, p = s.steps; $("sleepDel").classList.toggle("hidden", !s.years.length);
   const has = { sueno: ok, pasos: !!p?.days, corazon: !!(s.heart || s.spo2 || s.stress), entrenos: !!s.workouts, cuerpo: !!(s.weight || s.vo2), subir: true };
   healthPart(has);
@@ -974,6 +977,8 @@ run(async () => {
   await refreshMe();
   const want = location.hash.match(/^#dia(?:=(\d{4}-\d\d-\d\d))?$/);       // el enlace del aviso «hoy hace un año»
   if (want) { dayAt = want[1] || dayAt; return show("dia"); }
+  const at = location.hash.slice(1);       // enlaces a una sección: #youtube, #sueno…
+  if (at !== "fuentes" && document.querySelector(`[data-tab="${CSS.escape(at)}"]:not(.hidden)`)) return show(at);
   const back = new URLSearchParams(location.search).get("spotify");
   if (back || location.hash === "#fuentes") {
     history.replaceState(null, "", location.pathname);
