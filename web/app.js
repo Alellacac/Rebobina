@@ -1013,7 +1013,7 @@ run(async () => {
 // ---- Fondo animado ----
 (function background() {
   const c = typeof document !== "undefined" && document.getElementById("bg");
-  if (!c || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!c || document.documentElement.classList.contains("tema") || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const ctx = c.getContext("2d");
   let w, h, nodes, mouse = { x: -999, y: -999 };
   const dpr = Math.min(2, devicePixelRatio || 1);
