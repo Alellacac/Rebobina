@@ -4,7 +4,7 @@ Tu año en música, en tu casa. Junta lo que escuchas en **Jellyfin**, en **Spot
 Spotify o gratis a través de **ListenBrainz**) y lo que escuchas **sin conexión**, y te enseña tu resumen: canciones,
 artistas, álbumes, géneros, décadas, rachas, tu año día a día e historias 9:16 para compartir (imagen o vídeo).
 
-Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
+Y lo mismo para más cosas, cada una con su botón grande en la portada y con sus historias:
 
 - **Música**: lo de arriba.
 - **Juegos**: tus horas de Steam por semana y mes, tus juegos y tus récords.
@@ -12,6 +12,8 @@ Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
   hora te acuestas, fases, rachas), pasos y pulso en reposo.
 - **Tu día**: tocas una fecha y sale ese día entero, hora a hora: sueño, música, juegos, lugares, PC, vídeos y, si
   quieres, tus fotos de [Immich](https://immich.app). Con un aviso opcional de «hoy hace un año». Solo lo ves tú.
+- **Todo tu año en una sola historia**: cruza las zonas (qué sonaba el mes que más jugaste, tu día más raro, hasta dónde
+  llegarías andando hacia Mordor) y se guarda en vídeo. Hay una versión para compartir, sin lugares ni salud.
 - **YouTube**: a qué canales vuelves más, a qué horas, rachas y vídeos que repites, del historial que exporta Google.
 - **Lugares**: tu cronología de Google Maps: ciudades, kilómetros, cómo te mueves y tu año en un mapa. Solo la ves tú,
   ni siquiera el admin, y el mapa se dibuja en casa.
@@ -65,7 +67,7 @@ persona conecta lo suyo (ListenBrainz, Spotify, Steam o su archivo de Spotify) e
 | Steam | Tu SteamID y tu clave de la Web API (Fuentes) | Horas por mes y juegos del año, desde el día que lo conectas |
 | Otras apps | Un JSON con fecha, canción y artista | Lo que sea |
 | Salud | Subir el archivo de tu reloj en la pestaña Salud, o mandarlo solo desde otro programa tuyo (`docs/fuentes.md`) | Sueño, pasos y pulso |
-| YouTube | Google Takeout con el historial en **JSON**, en la pestaña Digital › YouTube | Canales, horas, rachas y repetidos |
+| YouTube | Google Takeout con el historial en **JSON**, en la zona YouTube | Canales, horas, rachas y repetidos |
 | Immich | Dirección, clave con `asset.read` y `asset.view` y de quién son las fotos (Admin › Ajustes) | Las fotos en «Tu día» de esa persona |
 | Google Maps | Exportar la cronología en el móvil y subir el JSON en la pestaña Lugares | Ciudades, trayectos y mapa |
 | ActivityWatch | Exportar todo a JSON y subirlo en la pestaña PC | Horas por programa |

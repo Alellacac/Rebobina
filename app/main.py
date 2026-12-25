@@ -1777,10 +1777,10 @@ def steam_disconnect(x_auth_user: str | None = Header(default=None), x_auth_admi
     return {"ok": True, "message": "Steam desconectado. Las horas ya apuntadas se quedan."}
 
 
-from . import dia, lugares, pc, youtube, zonas  # noqa: E402  (las otras zonas; usan lo de arriba)
+from . import dia, historia, lugares, pc, youtube, zonas  # noqa: E402  (las otras zonas; usan lo de arriba)
 
 SETTINGS.update(zonas.SETTINGS | dia.SETTINGS)
-for _z in (zonas, lugares, pc, youtube, dia):
+for _z in (zonas, lugares, pc, youtube, dia, historia):
     app.include_router(_z.router)
 app.add_middleware(auth.Identity, lookup=session_user, trusted=trusted_user)
 

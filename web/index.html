@@ -22,27 +22,34 @@
     <span class="who"><a class="btn small" href="./guia.html">❓ Guía</a> <button class="btn small hidden" data-tab="admin" id="adminTab">⚙️ Admin</button> <span id="who"></span> <button class="btn small hidden" id="logoutBtn">Salir</button></span>
   </header>
 
-  <nav class="tabs" id="tabs" aria-label="Secciones">
-    <button class="tab" data-tab="dia"><span>🕰️</span>Tu día</button>
-    <button class="tab on" data-tab="wrap"><span>🎧</span>Música</button>
-    <button class="tab" data-tab="juegos"><span>🎮</span>Juegos</button>
-    <button class="tab" data-tab="sueno"><span>❤️</span>Salud</button>
-    <button class="tab" data-tab="lugares"><span>🗺️</span>Lugares</button>
-    <button class="tab" data-tab="youtube"><span>💻</span>Digital</button>
-  </nav>
-  <nav class="seg subnav" id="musicNav" aria-label="Música">
+  <!-- En cada zona: volver a los botones grandes. No hay barra de menús -->
+  <div class="zonebar hidden" id="zoneBar"><button class="btn" data-tab="home">‹ Inicio</button><h2 id="zoneName"></h2></div>
+  <nav class="seg subnav hidden" id="musicNav" aria-label="Música">
     <button data-tab="wrap" class="on">🎧 Tu año</button>
     <button data-tab="recent">🕒 Historial</button>
     <button data-tab="fuentes">🔌 Fuentes</button>
   </nav>
-  <nav class="seg subnav hidden" id="digitalNav" aria-label="Digital">
-    <button data-tab="youtube">▶️ YouTube</button>
-    <button data-tab="pc">⌨️ PC</button>
-    <button class="hidden" data-tab="taller" id="tallerTab">🛠️ Taller</button>
-    <button class="hidden" data-tab="servidor" id="servidorTab">🖥️ Servidor</button>
-  </nav>
 
   <main class="wrap">
+    <!-- INICIO -->
+    <section id="tab-home" class="pane hidden">
+      <div class="yearstory">
+        <div><h2 id="ysTitle"></h2><p>Todo cruzado. La de compartir no lleva lugares ni salud.</p></div>
+        <div class="cover-actions"><button class="btn play" data-year-story="">▶ Verla</button><button class="btn light" data-year-story="1">Para compartir</button></div>
+      </div>
+      <nav class="zonetiles" id="zoneTiles" aria-label="Zonas">
+        <button class="zonetile" data-tab="dia" style="--zone:#ff9ecb"><i>🕰️</i><b>Tu día</b><span>Una fecha entera, hora a hora</span></button>
+        <button class="zonetile" data-tab="wrap" style="--zone:#cdf564"><i>🎧</i><b>Música</b><span>Tu año, historial y fuentes</span></button>
+        <button class="zonetile" data-tab="juegos" style="--zone:#ffc864"><i>🎮</i><b>Juegos</b><span>Tus horas de Steam</span></button>
+        <button class="zonetile" data-tab="sueno" style="--zone:#b49bff"><i>❤️</i><b>Salud</b><span>Sueño, pasos, pulso y entrenos</span></button>
+        <button class="zonetile" data-tab="lugares" style="--zone:#7cc7ff"><i>🗺️</i><b>Lugares</b><span>Ciudades, viajes y mapa</span></button>
+        <button class="zonetile" data-tab="youtube" style="--zone:#ff8080"><i>▶️</i><b>YouTube</b><span>Tus canales y tus horas</span></button>
+        <button class="zonetile" data-tab="pc" style="--zone:#e9ecf5"><i>⌨️</i><b>PC</b><span>Horas por programa</span></button>
+        <button class="zonetile hidden" data-tab="taller" id="tallerTab" style="--zone:#ff6437"><i>🛠️</i><b>Taller</b><span>Lo que le has encargado</span></button>
+        <button class="zonetile hidden" data-tab="servidor" id="servidorTab" style="--zone:#9cf0e1"><i>🖥️</i><b>Servidor</b><span>Memoria, discos y contenedores</span></button>
+      </nav>
+    </section>
+
     <!-- TU DÍA -->
     <section id="tab-dia" class="pane zone hidden">
       <div class="daybar">
@@ -119,7 +126,7 @@
     </section>
 
     <!-- TU AÑO -->
-    <section id="tab-wrap" class="pane">
+    <section id="tab-wrap" class="pane hidden">
       <div class="filters">
         <label><span>Año</span><select id="year"></select></label>
         <label id="userBox" class="hidden"><span>Persona</span><select id="userSel"></select></label>

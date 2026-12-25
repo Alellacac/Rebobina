@@ -230,6 +230,42 @@ const ZB = {
       ["Lo que más", k1?.[0] || "—"], ["Horas de trabajo", `${nf(t.work_hours)} h`, 1], ["PC encendido", `${nf(t.pc_hours)} h`, 1], ["Tu día con más", `${t.busiest.n} encargos`, 1]] }, { t: "heat", c: calInfo(t.calendar, year), mini: true }]);
     return S;
   },
+  // Todo tu año, cruzado (api/story). Con d.share, el servidor ya no manda lugares, salud ni nombres de YouTube, PC o servidor
+  year(d, year, who) {
+    const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), m = d.music, g = d.games, a1 = m?.top_artists[0], t1 = m?.top_tracks[0], st = d.steps, pl2 = d.places;
+    const on = (x, opt = { day: "numeric", month: "long" }) => new Date(x + "T12:00").toLocaleDateString("es-ES", opt);
+    const covers = [...(m?.top_tracks || []).slice(0, g ? 4 : 6).map((t) => ["t", t.id]), ...(g?.top || []).slice(0, m ? 2 : 6).map((x) => ["g", x.appid])];
+    if (!d.since.length) return S;
+    add("intro", P.blue, covers.length > 2 ? { collage: covers, fallback: "rings" } : "rings", [{ t: "kicker", text: `Hola, ${who}` }, { t: "big", text: year }, { t: "line", text: "Todo tu año, en una sola historia." }]);
+    if (d.hours.length > 1) add("horas", P.lime, null, [{ t: "kicker", text: "Dónde se fue tu tiempo" }, { t: "list", items: d.hours.map(([n, v]) => ({ name: `${nf(v < 10 ? v : Math.round(v))} h`, sub: { "Música": "con música", Juegos: "jugando", PC: "con el PC", Durmiendo: "durmiendo", Taller: "de trabajo de tu taller" }[n] })) }]);
+    if (a1) add("artista", P.orange, { kind: "a", id: a1.id, round: true, fallback: "number1" }, [{ t: "kicker", text: "La voz de tu año" }, { t: "hero", text: a1.artist },
+      { t: "line", text: `${nf(a1.minutes)} minutos, de los ${nf(m.minutes)} que escuchaste.` }]);
+    if (t1) add("cancion", P.lilac, { kind: "t", id: t1.id, fallback: "vinyl" }, [{ t: "kicker", text: "La canción" }, { t: "hero", text: t1.track }, { t: "line", text: t1.artist }, { t: "pill", text: `La pusiste ${pl(t1.plays, "vez", "veces")}` }]);
+    if (d.months.length > 1) add("meses", P.navy, null, [{ t: "kicker", text: "El artista de cada mes" }, { t: "cells", items: d.months.map((x) => [MESES[x.month - 1], x.artist]) }]);
+    if (g?.top.length) add("juego", P.sand, { kind: "g", id: g.top[0].appid, fallback: "number1" }, [{ t: "kicker", text: "Tu juego" }, { t: "hero", text: g.top[0].name }, { t: "line", text: `${hrs(g.top[0].minutes)} de tus ${hrs(g.minutes)} horas de juego.` }]);
+    if (g?.peak.song) add("cruce", P.pink, null, [{ t: "kicker", text: "El mes que más jugaste" }, { t: "hero", text: MESES[g.peak.month - 1] }, { t: "line", text: `${hrs(g.peak.minutes)} horas de juego. Y mientras tanto, sonaba esto:` },
+      { t: "list", plain: true, items: [{ name: g.peak.game, sub: `${hrs(g.peak.game_minutes)} h ese mes`, kind: "g", id: g.peak.appid }, { name: g.peak.song.track, sub: `${g.peak.song.artist}, ${pl(g.peak.song.plays, "vez", "veces")}`, kind: "t", id: g.peak.song.id }] }]);
+    if (d.odd) add("raro", P.ink, null, [{ t: "kicker", text: "Tu día más raro" }, { t: "hero", text: on(d.odd.day) }, { t: "list", plain: true, items: d.odd.why.map((w) => ({ name: w.zone === "Sueño" ? `${w.value} de sueño` : w.zone === "Viajes" ? `${w.value} de viaje` : w.zone === "Música" ? `${w.value} de música` : w.zone === "Juegos" ? `${w.value} jugando` : w.zone === "PC" ? `${w.value} de PC` : w.value, sub: `Lo normal en ti: ${w.usual}` })) }]);
+    if (d.links.length) add("costumbres", P.mint, "dots", [{ t: "kicker", text: "Cosas que van juntas" }, { t: "hero", text: d.links[0].text }, { t: "line", text: `${d.links[0].sub}.` },
+      ...(d.links.length > 1 ? [{ t: "list", plain: true, items: d.links.slice(1).map((l) => ({ name: l.text, sub: l.sub })) }] : [])]);
+    if (st) add("mordor", P.green, null, [{ t: "kicker", text: `${nf(st.total)} pasos hacia Mordor` }, { t: "hero", text: st.road.place }, { t: "line", text: `Saliendo de Hobbiton, tus ${nf(st.road.km)} km de ${year} te dejan aquí.` },
+      { t: "road", r: st.road }, { t: "line", text: st.road.next ? `Siguiente parada: ${st.road.next}, a ${nf(st.road.left)} km.` : "Has llegado. Ya puedes soltarlo." }]);
+    if (d.sleep) add("sueno", P.lilac, "dots", [{ t: "kicker", text: `Tus ${nf(d.sleep.nights)} noches` }, { t: "hero", text: `${hm(d.sleep.avg_min)} de media` }, { t: "line", text: `La más larga, ${hm(d.sleep.longest.min)}, el ${on(d.sleep.longest.day)}. La más corta, ${hm(d.sleep.shortest.min)}, el ${on(d.sleep.shortest.day)}.` }]);
+    if (pl2) add("lugares", P.blue, "burst", [{ t: "kicker", text: "Has recorrido" }, { t: "big", text: pl2.km, count: true }, { t: "hero", text: "kilómetros" },
+      { t: "line", text: [`${pl(pl2.cities_count, "ciudad o pueblo", "ciudades y pueblos")}.`, pl2.far && `Lo más lejos: ${pl2.far.city || "en ruta"}, a ${nf(pl2.far.km)} km de casa.`].filter(Boolean).join(" ") }]);
+    if (d.youtube || d.pc) add("pantallas", P.orange, "eq", [{ t: "kicker", text: "Delante de la pantalla" }, ...(d.pc ? [{ t: "hero", text: `${nf(Math.round(d.pc.minutes / 60))} horas de PC` }] : [{ t: "hero", text: pl(d.youtube.views, "vídeo", "vídeos") }]),
+      ...(d.pc?.app ? [{ t: "line", text: `Lo que más usas: ${d.pc.app.name}.` }] : []),
+      ...(d.youtube ? [{ t: "line", text: `${pl(d.youtube.views, "vídeo", "vídeos")} de YouTube, de ${pl(d.youtube.channels_count, "canal", "canales")}.${d.youtube.channel ? ` Al que más vuelves: ${d.youtube.channel.name}.` : ""}` }] : [])]);
+    if (d.tasks || d.server) add("casa", P.navy, "vinyl", [{ t: "kicker", text: "Mientras tanto, en casa" }, { t: "big", text: Math.round(d.tasks ? d.tasks.work_hours : d.server.hours), count: true }, { t: "hero", text: d.tasks ? "horas trabajó tu taller" : "horas despierto tu servidor" },
+      ...(d.tasks ? [{ t: "line", text: `${pl(d.tasks.total, "encargo", "encargos")}. Lo que más le pides: ${d.tasks.kind.toLowerCase()}.` }] : []),
+      ...(d.tasks && d.server ? [{ t: "line", text: `Tu servidor lleva ${nf(d.server.hours)} horas en vela desde el ${on(d.server.since)}.` }] : [])]);
+    const h = heatSlide(d.calendar, year, P.lime, "con algo que recordar."); if (h) S.push(h);
+    if (!d.share) add("desde", P.sand, null, [{ t: "kicker", text: "Desde cuándo se apunta cada cosa" }, { t: "cells", items: d.since.map((x) => [x.zone, on(x.day, { day: "numeric", month: "short" }), 1]) }, { t: "line", text: "Lo de antes de esa fecha no está contado." }]);
+    add("resumen", P.ink, null, [{ t: "kicker", text: "Todo junto" }, { t: "big", text: year }, { t: "cells", items: [m && ["Música", `${nf(Math.round(m.minutes / 60))} h`, 1], a1 && ["Tu artista", a1.artist], g && ["Juegos", `${hrs(g.minutes)} h`, 1], g?.top.length && ["Tu juego", g.top[0].name],
+      st && ["Hacia Mordor", `${nf(st.road.km)} km`, 1], pl2 && ["Recorrido", `${nf(pl2.km)} km`, 1], d.tasks && ["Encargos", nf(d.tasks.total), 1], d.pc && ["PC", `${nf(Math.round(d.pc.minutes / 60))} h`, 1], d.youtube && ["Vídeos", nf(d.youtube.views), 1]].filter(Boolean).slice(0, 8) },
+      { t: "heat", c: calInfo(d.calendar, year), mini: true }]);
+    return S;
+  },
   server(v, days) {
     const S = [], add = (k, pal, art, els) => S.push({ k, ...pal, art, els }), per = { 1: "Hoy", 7: "Esta semana", 30: "Este mes", 365: "Este año" }[days], c1 = v.containers[0];
     add("intro", P.ink, "eq", [{ t: "kicker", text: per }, { t: "big", text: "Servidor" }, { t: "line", text: `${nf(v.samples)} lecturas, una cada 5 minutos.` }]);
@@ -255,7 +291,7 @@ function fit(x, t, max) { t = String(t); if (x.measureText(t).width <= max) retu
 function shrink(x, t, max, wt, size, min, wide) { t = String(t); let s = size; for (; s > min; s -= 2) { font(x, wt, s, wide); if (x.measureText(t).width <= max) return [t, s]; } font(x, wt, min, wide); return [fit(x, t, max), min]; }
 const num = (x, t, max, wt, size, wide) => shrink(x, t, max, wt, size, 12, wide);
 function wrap(x, t, max, lines) {
-  const w = String(t).split(/\s+/), out = []; let line = "";
+  const w = String(t).split(/\s+/).map((v) => fit(x, v, max)), out = []; let line = "";   // una palabra que no cabe se corta, no se sale
   for (let i = 0; i < w.length; i++) {
     const test = line ? line + " " + w[i] : w[i];
     if (x.measureText(test).width > max && line) { out.push(line); line = w[i]; if (out.length === lines - 1) { line = w.slice(i).join(" "); break; } } else line = test;
@@ -359,9 +395,9 @@ function draw(x, s, t, clock, imgs) {
       const rowH = 196, n = e.items.length;
       block(n * rowH, (y, k) => e.items.forEach((it, i) => {
         const a = ease(k * 2 - i * 0.18); if (a <= 0) return; const yy = y + i * rowH + (1 - a) * 40; x.save(); x.globalAlpha *= a;
-        font(x, 900, 80, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), M, yy + 110);
-        const im = imgs[it.kind + it.id], tx = M + 110 + (im ? 190 : 0), tw = W - M - tx;
-        if (im) { pic(x, im, M + 110 + 80, yy + 84, 80, it.round); }
+        const no = e.plain ? 0 : 110; if (no) { font(x, 900, 80, 1); x.fillStyle = s.ac; x.fillText(String(i + 1), M, yy + 110); }
+        const im = imgs[it.kind + it.id], tx = M + no + (im ? 190 : 0), tw = W - M - tx;
+        if (im) { pic(x, im, M + no + 80, yy + 84, 80, it.round); }
         x.fillStyle = s.fg; const [nm] = shrink(x, it.name, tw, 800, 58, 38); x.fillText(nm, tx, yy + 82);
         font(x, 500, 40); x.globalAlpha *= 0.75; x.fillText(fit(x, it.sub, tw), tx, yy + 136); x.restore();
       }), 10);
@@ -411,6 +447,15 @@ function draw(x, s, t, clock, imgs) {
           x.restore();
         }
       }, 10);
+    } else if (e.t === "road") {
+      // El camino: lo andado, las paradas y dónde vas
+      block(150, (y, k) => {
+        const at = (km) => M + (MW * Math.min(km, e.r.total)) / e.r.total, yy = y + 70, me = at(e.r.km * ease(k * 1.4));
+        x.globalAlpha *= 0.25; x.beginPath(); x.roundRect(M, yy - 9, MW, 18, 9); x.fill(); x.globalAlpha /= 0.25;
+        x.beginPath(); x.roundRect(M, yy - 9, Math.max(18, me - M), 18, 9); x.fill();
+        e.r.stops.forEach((km) => { x.fillStyle = s.bg; x.beginPath(); x.arc(at(km), yy, 13, 0, 7); x.fill(); x.lineWidth = 5; x.strokeStyle = s.fg; x.stroke(); });
+        x.fillStyle = s.a2; x.beginPath(); x.arc(me, yy, 30, 0, 7); x.fill(); x.lineWidth = 8; x.strokeStyle = s.fg; x.stroke();
+      }, 26);
     } else if (e.t === "shelf") {
       // Fila de carátulas verticales (juegos)
       const ims = e.items.map(([k, id]) => imgs[k + id]).filter(Boolean); if (!ims.length) continue;
@@ -495,7 +540,10 @@ function go(i) {
   [...$("storyBars").children].forEach((b, j) => { b.firstChild.style.width = j < V.i ? "100%" : "0"; });
   $("storyAll").classList.toggle("hidden", V.i !== V.slides.length - 1 && !reduce());
 }
-async function open(w, year, who, slides, zone = "Música") {
+const videoLabel = () => (V.priv ? "🎬 Guardar vídeo" : "🎬 Vídeo");
+async function open(w, year, who, slides, zone = "Música", priv = false) {
+  // Con «priv» (lleva lugares y salud) los botones guardan en el aparato: no abren el menú de compartir
+  V.priv = priv; $("storyShare").textContent = priv ? "Guardar esta" : "Compartir esta"; if (!$("storyVideo").disabled) $("storyVideo").textContent = videoLabel();
   V.slides = slides || build(w, year, who);
   V.slides.forEach((s) => (s.lab = [zone, year === "all" ? "Desde siempre" : /^\d{4}$/.test(year) ? year : null, who].filter(Boolean).join(" · ")));
   $("storyBars").innerHTML = V.slides.map(() => "<i><b></b></i>").join("");
@@ -508,8 +556,8 @@ function close() { cancelAnimationFrame(V.raf); $("stories").classList.add("hidd
 
 function still(i) { const c = document.createElement("canvas"); c.width = W; c.height = H; draw(c.getContext("2d"), V.slides[i], 1, 0, V.imgs); return c; }
 const blob = (c, type = "image/png") => new Promise((r) => c.toBlob(r, type));
-async function share(files, title) {
-  if (navigator.canShare?.({ files })) { try { await navigator.share({ files, title }); return; } catch (e) { if (e.name === "AbortError") return; } }
+async function share(files, title, priv = V.priv) {
+  if (!priv && navigator.canShare?.({ files })) { try { await navigator.share({ files, title }); return; } catch (e) { if (e.name === "AbortError") return; } }
   for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 }
 async function shareOne() { const s = V.slides[V.i]; await share([new File([await blob(still(V.i))], `rebobina-${s.k}.png`, { type: "image/png" })], "Rebobina"); }
@@ -522,22 +570,27 @@ async function video(onProgress) {
   const type = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => window.MediaRecorder?.isTypeSupported(t));
   if (!type) throw new Error("Este navegador no sabe grabar vídeo. Prueba en Chrome o Safari actualizados.");
   const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  const { slides, imgs, priv } = V;               // lo que se graba no cambia aunque se cierre o se abra otra historia
+  const lock = await navigator.wakeLock?.request("screen").catch(() => null);   // un minuto largo: que no se apague la pantalla
   const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoBitsPerSecond: 6_000_000 }), parts = [];
   rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
   const done = new Promise((r) => (rec.onstop = r)); rec.start(500);
-  const per = 3500, t0 = performance.now();
+  const per = 3500; let t0 = performance.now(), left = 0;
+  // Con la pestaña oculta el navegador deja de dibujar: se para la grabación y sigue al volver
+  const seen = () => { if (document.hidden) { left = performance.now(); rec.pause(); } else if (left) { t0 += performance.now() - left; left = 0; rec.resume(); } };
+  document.addEventListener("visibilitychange", seen);
   await new Promise((resolve) => {
     const step = (now) => {
       const el = now - t0, i = Math.floor(el / per);
-      if (i >= V.slides.length) return resolve();
-      draw(x, V.slides[i], ((el % per) / 900), now / 1000, V.imgs); onProgress?.(i + 1, V.slides.length);
+      if (i >= slides.length) return resolve();
+      draw(x, slides[Math.max(0, i)], ((el % per) / 900), now / 1000, imgs); onProgress?.(Math.max(0, i) + 1, slides.length);
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   });
-  rec.stop(); await done;
+  document.removeEventListener("visibilitychange", seen); lock?.release(); rec.stop(); await done;
   const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
-  await share([new File([new Blob(parts, { type: type.split(";")[0] })], `rebobina.${ext}`, { type: type.split(";")[0] })], "Rebobina");
+  await share([new File([new Blob(parts, { type: type.split(";")[0] })], `rebobina.${ext}`, { type: type.split(";")[0] })], "Rebobina", priv);
 }
 
 if (typeof document !== "undefined" && $("stories")) {
@@ -554,8 +607,8 @@ if (typeof document !== "undefined" && $("stories")) {
   $("storyShare").addEventListener("click", shareOne);
   $("storyAll").addEventListener("click", shareAll);
   $("storyVideo").addEventListener("click", async () => {
-    const b = $("storyVideo"), label = b.textContent; b.disabled = true;
-    try { await video((i, n) => (b.textContent = `Grabando ${i}/${n}…`)); } catch (e) { alert(e.message); } finally { b.disabled = false; b.textContent = label; }
+    const b = $("storyVideo"); b.disabled = true;
+    try { await video((i, n) => (b.textContent = `Grabando ${i}/${n}…`)); } catch (e) { alert(e.message); } finally { b.disabled = false; b.textContent = videoLabel(); }
   });
   document.addEventListener("keydown", (e) => {
     if ($("stories").classList.contains("hidden")) return;
@@ -563,6 +616,7 @@ if (typeof document !== "undefined" && $("stories")) {
   });
 }
 const ZONE = { games: "Juegos", sleep: "Salud", places: "Lugares", pc: "PC", youtube: "YouTube", tasks: "Taller", server: "Servidor" };
+const openYear = (d, who) => open(null, d.year, who, ZB.year(d, d.year, who), d.share ? "Tu año" : "Tu año, solo para ti", !d.share);
 const openZone = (kind, d, year, who) => d && open(null, year, who, ZB[kind](d, year, who), ZONE[kind]);
-window.Stories = { open, openZone, zones: ZB, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
+window.Stories = { open, openZone, openYear, zones: ZB, build, draw, art, stills: () => V.slides.map((_, i) => still(i).toDataURL("image/png")) };
 })();
