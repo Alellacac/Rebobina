@@ -302,3 +302,19 @@ ${SERVICES_INTERNAL_TOKEN}`. Sin esa variable, la puerta está cerrada. No la pu
 
 `start` y `end` en segundos Unix; las fases, en minutos y opcionales. Mandar lo mismo otra vez no duplica, y los pasos de
 un día nunca bajan. Hasta 300 noches y 60 días por envío.
+
+## Todo tu año en una sola historia (25-12-2026)
+
+`GET /api/story?year=2026` junta las zonas de quien la pide (de nadie más, ni como admin). No guarda nada nuevo.
+
+- **Con `share=1`** no se leen lugares, sueño, pulso ni pasos, y salen solo cifras de YouTube, el PC y el servidor (ni
+  canales, ni programas, ni contenedores). Lo cruzado (el día raro, el mapa de días) también se calcula sin ellos.
+- **El mes que más jugaste**: el de más horas de Steam; la canción es la que más veces sonó ese mes.
+- **Tu día más raro**: en cada zona, lo normal es la mediana de tus días con algo. Suma, por zona, cuántas veces lo dobló
+  ese día (desde vez y media, con tope de 8 veces); en el sueño también cuenta dormir mucho menos. Hacen falta 14 días en la
+  zona, y no cuentan hoy ni los días de más de 24 h, que son apuntes atrasados.
+- **Cosas que van juntas**: medias de los días que juegas frente al resto (o de las noches con música después de las 0:00).
+  Hacen falta 10 días de cada y un 10 % de diferencia. Que vayan juntas no dice que una cause la otra.
+- **Hacia Mordor**: tus pasos del año en km (la distancia del reloj o, si no la da, 0,75 m por paso) sobre las etapas del
+  «Walking to Mordor Challenge». Empieza de cero cada año.
+- **Horas del servidor**: horas con alguna lectura guardada; se guardan 400 días.

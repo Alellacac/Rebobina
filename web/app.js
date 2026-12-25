@@ -138,13 +138,31 @@ function show(tab) {
   $("adminTab").classList.toggle("on", tab === "admin");
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
   document.body.dataset.zone = zone;
+  yearCard();
   if (location.hash && location.hash.slice(1) !== tab && !(tab === "dia" && location.hash.startsWith("#dia"))) history.replaceState(null, "", location.pathname + location.search);
   ({ dia: () => loadDay(), youtube: loadYt, wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
 document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #digitalNav button, #adminTab"); if (b) show(b.dataset.tab); });
 
 // ---- Tu año ----
+// Todo tu año en una sola historia: la del año elegido; en enero, si no eliges otro, la del que acaba de terminar
+const storyYear = () => { const n = new Date(), y = n.getFullYear(); return /^\d{4}$/.test(sel.year) && +sel.year !== y ? sel.year : String(n.getMonth() ? y : y - 1); };
+function yearCard() {
+  $("ysTitle").textContent = `Tu ${storyYear()}, en una sola historia`;
+  $("yearStory").classList.toggle("hidden", !["dia", "wrap"].includes(document.body.dataset.zone || "wrap") || !!sel.user);   // siempre es la tuya
+}
+document.addEventListener("click", run(async (e) => {
+  const b = e.target.closest("[data-year-story]"); if (!b || b.disabled) return;
+  b.disabled = true;
+  try {
+    const d = await api(`/story?year=${storyYear()}${b.dataset.yearStory ? "&share=1" : ""}`);
+    if (!d.since.length) return toast(`De ${d.year} aún no hay nada guardado. Conecta algo en Música › Fuentes.`);
+    await window.Stories.openYear(d, me.user);
+  } finally { b.disabled = false; }
+}));
+
 const loadWrap = run(async () => {
+  yearCard();
   // cada zona tiene sus años: si vienes de un año que aquí no existe, se pasa al más reciente
   if (![...$("year").options].some((o) => o.value === sel.year)) sel.year = $("year").options[0]?.value || sel.year;
   $("year").value = sel.year;

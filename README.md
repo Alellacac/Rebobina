@@ -12,6 +12,8 @@ Y lo mismo para más cosas, cada una en su pestaña y con sus historias:
   hora te acuestas, fases, rachas), pasos y pulso en reposo.
 - **Tu día**: tocas una fecha y sale ese día entero, hora a hora: sueño, música, juegos, lugares, PC, vídeos y, si
   quieres, tus fotos de [Immich](https://immich.app). Con un aviso opcional de «hoy hace un año». Solo lo ves tú.
+- **Todo tu año en una sola historia**: cruza las zonas (qué sonaba el mes que más jugaste, tu día más raro, hasta dónde
+  llegarías andando hacia Mordor) y se guarda en vídeo. Hay una versión para compartir, sin lugares ni salud.
 - **YouTube**: a qué canales vuelves más, a qué horas, rachas y vídeos que repites, del historial que exporta Google.
 - **Lugares**: tu cronología de Google Maps: ciudades, kilómetros, cómo te mueves y tu año en un mapa. Solo la ves tú,
   ni siquiera el admin, y el mapa se dibuja en casa.
