@@ -129,27 +129,33 @@ document.addEventListener("click", (e) => { const c = e.target.closest(".heat i[
 // ---- Secciones ----
 function show(tab) {
   const zone = { recent: "wrap", fuentes: "wrap" }[tab] || tab;   // Historial y Fuentes van dentro de Música
-  const digital = ["youtube", "pc", "taller", "servidor"].includes(zone);         // van juntas en «Digital»
-  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === (digital ? "youtube" : zone)));
-  $("digitalNav").classList.toggle("hidden", !digital);
-  document.querySelectorAll("#digitalNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  const tile = document.querySelector(`#zoneTiles [data-tab="${zone}"]`);
+  $("zoneBar").classList.toggle("hidden", tab === "home");
+  $("zoneName").textContent = tile ? `${tile.querySelector("i").textContent} ${tile.querySelector("b").textContent}` : "⚙️ Admin";
   document.querySelectorAll("#musicNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   $("musicNav").classList.toggle("hidden", zone !== "wrap");
   $("adminTab").classList.toggle("on", tab === "admin");
   document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + tab));
   document.body.dataset.zone = zone;
-  yearCard();
-  if (location.hash && location.hash.slice(1) !== tab && !(tab === "dia" && location.hash.startsWith("#dia"))) history.replaceState(null, "", location.pathname + location.search);
-  ({ dia: () => loadDay(), youtube: loadYt, wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
+  ({ home: yearCard, dia: () => loadDay(), youtube: loadYt, wrap: loadWrap, juegos: loadGames, sueno: loadSleep, lugares: loadPlaces, pc: loadPc, taller: loadTasks, servidor: loadServer, recent: loadRecent, fuentes: loadSources, admin: () => { loadAdmin(); loadSettings(); loadUsers(); } })[tab]?.();
 }
-document.addEventListener("click", (e) => { const b = e.target.closest(".tab, #musicNav button, #digitalNav button, #adminTab"); if (b) show(b.dataset.tab); });
+// Cada zona tiene su dirección: el botón «atrás» del móvil vuelve a la portada
+function go(tab) {
+  if (location.hash.split("=")[0].slice(1) !== (tab === "home" ? "" : tab)) history.pushState(null, "", tab === "home" ? location.pathname : `#${tab}`);
+  show(tab); scrollTo(0, 0);
+}
+function route() {
+  const [, tab, date] = location.hash.match(/^#([a-z]+)(?:=(\d{4}-\d\d-\d\d))?$/) || [];
+  if (tab === "dia" && date) dayAt = date;
+  show(tab && document.querySelector(`[data-tab="${tab}"]:not(.hidden)`) ? tab : "home");
+}
+addEventListener("popstate", () => { $("storyClose").click(); route(); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 
-// ---- Tu año ----
 // Todo tu año en una sola historia: la del año elegido; en enero, si no eliges otro, la del que acaba de terminar
 const storyYear = () => { const n = new Date(), y = n.getFullYear(); return /^\d{4}$/.test(sel.year) && +sel.year !== y ? sel.year : String(n.getMonth() ? y : y - 1); };
 function yearCard() {
   $("ysTitle").textContent = `Tu ${storyYear()}, en una sola historia`;
-  $("yearStory").classList.toggle("hidden", !["dia", "wrap"].includes(document.body.dataset.zone || "wrap") || !!sel.user);   // siempre es la tuya
 }
 document.addEventListener("click", run(async (e) => {
   const b = e.target.closest("[data-year-story]"); if (!b || b.disabled) return;
@@ -162,7 +168,6 @@ document.addEventListener("click", run(async (e) => {
 }));
 
 const loadWrap = run(async () => {
-  yearCard();
   // cada zona tiene sus años: si vienes de un año que aquí no existe, se pasa al más reciente
   if (![...$("year").options].some((o) => o.value === sel.year)) sel.year = $("year").options[0]?.value || sel.year;
   $("year").value = sel.year;
@@ -849,7 +854,7 @@ delBtn("ytDel", "/youtube", "¿Borrar tu historial de YouTube de aquí? El de Go
 let dayAt = iso(new Date()), dayCal = "", dayView = null;
 const KIND = { sueno: "🌙", musica: "🎧", juegos: "🎮", lugares: "📍", entreno: "🏃", pc: "⌨️", youtube: "▶️", taller: "🛠️", fotos: "📷" };
 const shift = (d, fn) => { const x = new Date(d + "T12:00"); fn(x); return iso(x); };
-function openDay(d) { dayAt = d; show("dia"); scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+function openDay(d) { dayAt = d; go("dia"); }
 function dayRow(i) {
   const open = i.list?.length || i.photos;
   const list = (i.list || []).map((x) => `<li><time>${x.t}</time><span><b>${x.yt ? `<a ${ytLink(x.yt)}>${esc(x.b)}</a>` : esc(x.b)}</b>${x.s ? `<span class="sub">${esc(x.s)}</span>` : ""}</span></li>`).join("");
@@ -863,7 +868,7 @@ function dayRow(i) {
 const drawLine = (items) => { $("dLine").innerHTML = items.map(dayRow).join("") || "<li class='none muted'>No hay nada con hora ese día.</li>"; };
 const loadDay = run(async () => {
   const at = dayAt, today = iso(new Date()), d = await api(`/day?date=${at}`);
-  if (at !== dayAt) return;                                        // ya se ha elegido otro día
+  if (at !== dayAt || document.body.dataset.zone !== "dia") return;                                        // ya se ha elegido otro día
   dayView = d; history.replaceState(null, "", `#dia=${at}`);
   $("dDate").value = at; $("dDate").max = today; $("dNext").disabled = at >= today;
   const y = +today.slice(0, 4) - +at.slice(0, 4), same = at.slice(5) === today.slice(5);
@@ -906,7 +911,6 @@ document.addEventListener("click", (e) => {
 });
 $("photoClose").addEventListener("click", () => $("photoDialog").close());
 $("photoDialog").addEventListener("click", (e) => { if (e.target === $("photoDialog")) $("photoDialog").close(); });
-addEventListener("hashchange", () => { const m = location.hash.match(/^#dia=(\d{4}-\d\d-\d\d)$/); if (m && m[1] !== dayView?.day) openDay(m[1]); });
 $("memTime").innerHTML = $("nTime").innerHTML;
 $("memSave").addEventListener("click", run(async () => toast((await api("/day/notice", { method: "POST", json: { enabled: $("memOn").checked, time: $("memTime").value } })).message)));
 
@@ -993,20 +997,16 @@ async function refreshMe() {
 }
 run(async () => {
   await refreshMe();
-  const want = location.hash.match(/^#dia(?:=(\d{4}-\d\d-\d\d))?$/);       // el enlace del aviso «hoy hace un año»
-  if (want) { dayAt = want[1] || dayAt; return show("dia"); }
-  const at = location.hash.slice(1);       // enlaces a una sección: #youtube, #sueno…
-  if (at !== "fuentes" && document.querySelector(`[data-tab="${CSS.escape(at)}"]:not(.hidden)`)) return show(at);
   const back = new URLSearchParams(location.search).get("spotify");
-  if (back || location.hash === "#fuentes") {
-    history.replaceState(null, "", location.pathname);
+  if (back) {
+    history.replaceState(null, "", `${location.pathname}#fuentes`);
     show("fuentes");
-    if (back) toast({ ok: "¡Spotify conectado! En un momento aparecen tus últimas canciones.", cancelado: "Has cancelado la conexión con Spotify.",
+    toast({ ok: "¡Spotify conectado! En un momento aparecen tus últimas canciones.", cancelado: "Has cancelado la conexión con Spotify.",
       caducado: "El enlace de Spotify caducó o era de otra sesión. Vuelve a pulsar «Conectar Spotify».",
       error: "Spotify no ha aceptado la conexión. Si sigue, pide al admin que te añada en su app de Spotify." }[back] || "", back !== "ok");
-  } else if (me.admin && !me.jellyfin_ready && !me.spotify.ready && !me.years.length) {
+  } else if (!location.hash && me.admin && !me.jellyfin_ready && !me.spotify.ready && !me.years.length) {
     $("welcome").classList.remove("hidden"); show("admin");       // primera vez: a configurar
-  } else loadWrap();
+  } else route();
 })();
 }
 
